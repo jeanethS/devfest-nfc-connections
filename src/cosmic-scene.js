@@ -165,15 +165,22 @@ function blackHole(clock,energy){
 function taperedSurface(stations, widthAxis) {
   const centerline=new T.CatmullRomCurve3(stations.map(([x,y,z])=>point(x,y,z)));
   const pos=[],uv=[],idx=[];
-  const rings=(stations.length-1)*5, sides=16;
+  // Denser sections keep the fingers round even when the hand fills a phone screen.
+  // About seven times as many surface vertices as the first hand mesh.
+  const rings=(stations.length-1)*14, sides=40;
+  function radius(k,f,axis){
+    const p0=stations[Math.max(0,k-1)][axis],p1=stations[k][axis];
+    const p2=stations[k+1][axis],p3=stations[Math.min(stations.length-1,k+2)][axis];
+    const f2=f*f,f3=f2*f;
+    return Math.max(.005,.5*(2*p1+(-p0+p2)*f+(2*p0-5*p1+4*p2-p3)*f2+(-p0+3*p1-3*p2+p3)*f3));
+  }
   function sample(u,a){
     const center=centerline.getPoint(u);
     const tangent=centerline.getTangent(u);
     const normal=widthAxis.clone().addScaledVector(tangent,-widthAxis.dot(tangent)).normalize();
     const depth=tangent.clone().cross(normal).normalize();
     const k=Math.min(stations.length-2,Math.floor(u*(stations.length-1))), f=u*(stations.length-1)-k;
-    const w=T.MathUtils.lerp(stations[k][3],stations[k+1][3],f);
-    const h=T.MathUtils.lerp(stations[k][4],stations[k+1][4],f);
+    const w=radius(k,f,3),h=radius(k,f,4);
     return center.addScaledVector(normal,w*Math.cos(a)).addScaledVector(depth,h*Math.sin(a));
   }
   for(let j=0;j<=rings;j++){
