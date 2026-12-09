@@ -173,6 +173,7 @@ function render() {
       <div class="editor-page" data-editor-page="0"><h2>Hazlo tuyo.</h2><p class="muted">${configured ? 'Inicia sesión con Google para publicar tu perfil y obtener una URL estable para tu NFC.' : 'Vista previa local: tus cambios solo se verán en este navegador.'}</p>
         ${configured ? `<button id="signin" class="secondary" type="button">${user ? `Conectada como ${esc(user.email || 'Google')}` : 'Entrar con Google'}</button>` : ''}
         ${configured ? input('slug','URL corta (3–32 letras, números o guiones)',slug,'ej. jeaneth-devfest') : ''}
+        ${configured && slug && user?.uid === profile.ownerUid ? `<div class="nfc-link-panel"><span class="mini-label">ENLACE PARA GRABAR EN TU NFC</span><label class="editor-field"><span>URL completa de tu perfil publicado</span><input id="nfc-url" value="${esc(`${location.origin}/?p=${encodeURIComponent(slug)}`)}" readonly></label><div class="editor-actions"><button id="copy-nfc" class="secondary" type="button">Copiar enlace NFC</button><a class="secondary" href="${esc(`${location.origin}/?p=${encodeURIComponent(slug)}`)}" target="_blank" rel="noopener noreferrer">Abrir mi perfil ↗</a></div><small class="help">Graba esta URL completa como enlace web (registro URI/URL) en tu uña, llavero, sticker o pulsera NFC.</small></div>` : `<p class="help">Al publicar tu perfil aparecerá aquí el enlace completo para grabar en tu NFC.</p>`}
         ${input('name','Nombre',profile.name)}${input('role','A qué te dedicas',profile.role)}
         <label class="editor-field"><span>Tu intro</span><textarea id="intro" maxlength="300">${esc(profile.intro)}</textarea></label>
         <label class="editor-field"><span>Dos intereses para conversar · separados por coma</span><textarea id="interests" maxlength="240" placeholder="IA, música">${esc(profile.interests || '')}</textarea><small class="help">La comparación usa los dos primeros intereses que escribas.</small></label>
@@ -188,7 +189,7 @@ function render() {
       <p id="profile-status" role="status"></p><button id="signout" class="text-button" type="button" ${user ? '' : 'hidden'}>Salir de Google</button>
     </form></dialog>
     <dialog id="quick-match" aria-label="Tu señal para encontrar coincidencias"><form id="quick-match-form"><div class="dialog-head"><span class="eyebrow">TU SEÑAL</span><button id="quick-close" type="button" aria-label="Cerrar">×</button></div><h2>¿Qué te mueve?</h2><p class="muted">Tu señal rápida no se guarda en Firestore ni se comparte con la otra persona. Si eliges continuar, los datos que escribas y los repos públicos consultados se usan para pedir preguntas a Gemini; el usuario de GitHub se consulta en GitHub.</p>${input('quick-name','Tu nombre','','Tu nombre')}<label class="editor-field"><span>Intereses · separados por comas</span><textarea id="quick-interests" maxlength="240" placeholder="IA, música, startups…"></textarea></label>${input('quick-offer','Puedo compartir (opcional)','','Una idea, proyecto o experiencia')}${input('quick-seek','Quiero aprender (opcional)','','Una pregunta que me mueve')}${input('quick-github','GitHub público (opcional)','','usuario')}<div class="editor-actions"><button type="submit" class="primary">Encontrar coincidencias</button></div></form></dialog>
-    <dialog id="graph-dialog" aria-label="Mi constelación"><div class="dialog-head"><span class="eyebrow">MIS CONEXIONES CONFIRMADAS</span><button id="graph-close" type="button" aria-label="Cerrar">×</button></div><h2>Mi constelación.</h2><p class="muted">Cada línea representa un encuentro que las dos personas confirmaron. Las solicitudes pendientes solo las ven sus participantes.</p><div id="graph-content" role="status"></div></dialog>`;
+    <dialog id="graph-dialog" aria-label="Mi constelación"><div class="dialog-head"><span class="eyebrow">MIS CONEXIONES CONFIRMADAS</span><button id="graph-close" type="button" aria-label="Cerrar">×</button></div><h2>Mi constelación.</h2><p class="muted">Cada línea representa un encuentro que las dos personas confirmaron. Las solicitudes pendientes solo las ven sus participantes.</p><p class="graph-howto">Para confirmar: ambas personas publican su perfil con Google. Una abre el enlace NFC de la otra, entra en «¿Qué tenemos en común?» y pulsa «Proponer encuentro». La persona que recibió la propuesta abre «Mi constelación» y pulsa «Confirmar encuentro». La señal rápida sin cuenta solo sirve para conversar.</p><div id="graph-content" role="status"></div></dialog>`;
   bind();
   showScene(scene, false);
   setQuestion(question, false);
@@ -246,6 +247,10 @@ function bind() {
   $('#graph-content').onclick = e => { const id = e.target.closest('[data-confirm]')?.dataset.confirm; if (id) confirmEncounter(id); };
   $('#edit').onclick = openEditor;
   $('#create-inline')?.addEventListener('click', openEditor);
+  $('#copy-nfc')?.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('#nfc-url').value); toast('Enlace NFC copiado. Grábalo como URL en tu tag.'); }
+    catch { $('#nfc-url').select(); toast('Selecciona y copia el enlace manualmente.'); }
+  });
   $('#close').onclick = () => $('#editor').close();
   $('#editor-next').onclick = () => { document.querySelector('[data-editor-page="0"]').hidden = true; document.querySelector('[data-editor-page="1"]').hidden = false; $('#whatsapp').focus(); };
   $('#editor-back').onclick = () => { document.querySelector('[data-editor-page="1"]').hidden = true; document.querySelector('[data-editor-page="0"]').hidden = false; $('#name').focus(); };
@@ -312,8 +317,8 @@ async function saveProfile(e) {
   try {
     status.textContent = 'Publicando…';
     await setDoc(doc(db, 'profiles', nextSlug), { ...data, ownerUid: user.uid });
-    profile = data; slug = nextSlug; history.replaceState(null, '', `/?p=${encodeURIComponent(slug)}`);
-    $('#editor').close(); render(); toast(`Perfil publicado. URL: ${location.href} · Escríbela en tu NFC.`);
+    profile = { ...data, ownerUid: user.uid }; slug = nextSlug; history.replaceState(null, '', `/?p=${encodeURIComponent(slug)}`);
+    render(); $('#editor').showModal(); $('#profile-status').textContent = 'Perfil publicado. Copia el enlace de arriba para grabarlo en tu NFC.';
   } catch (error) { status.textContent = `No se pudo publicar. Si la URL ya pertenece a alguien más, elige otra. (${error.code || error.message})`; }
 }
 async function toggleRecord() {

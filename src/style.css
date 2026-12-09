@@ -121,6 +121,9 @@ dialog{width:min(650px,calc(100% - 24px));max-height:min(90svh,850px);overflow:a
 .conversation-starter { display:flex;gap:12px;font-size:1.05rem; }
 .conversation-starter span { color:#9decd9;font-size:.75rem;font-weight:700; }
 #graph-content { min-height:200px; }
+.graph-howto,.nfc-link-panel{border:1px solid rgba(126,236,217,.4);border-radius:16px;background:rgba(75,132,133,.11);padding:16px 18px;line-height:1.55}
+.graph-howto{color:#dbf7ee;margin:18px 0}
+.nfc-link-panel{margin:20px 0}.nfc-link-panel .editor-actions{margin-top:10px}.nfc-link-panel input[readonly]{overflow:hidden;text-overflow:ellipsis;color:#c8fff1}
 .constellation { display:block;width:100%;max-width:440px;margin:0 auto;background:radial-gradient(circle at center,#2b163b,#0b0911 70%);border-radius:22px; }
 .constellation text { fill:#dec8eb;font-size:10px;font-family:ui-sans-serif,sans-serif; }
 .constellation .graph-star { fill:#d5aff5;font-size:22px; }
