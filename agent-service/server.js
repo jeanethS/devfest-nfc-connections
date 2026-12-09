@@ -5,7 +5,11 @@ import { getAppCheck } from 'firebase-admin/app-check';
 import { getFirestore } from 'firebase-admin/firestore';
 import { evidence, generatePlan, publicRepositories } from './agent.js';
 
-initializeApp({ credential: applicationDefault() });
+// Cloud Run may run in a different project from the Firebase web app.
+// Explicitly target the project that issued ID/App Check tokens and owns Firestore.
+const firebaseProjectId = process.env.FIREBASE_PROJECT_ID;
+if (!firebaseProjectId) throw new Error('FIREBASE_PROJECT_ID is required');
+initializeApp({ credential: applicationDefault(), projectId: firebaseProjectId });
 const db = getFirestore();
 const allowedOrigin = process.env.ALLOWED_ORIGIN || 'https://devfest-nfc-jeaneth-2026-1207.web.app';
 const requestsByUser = new Map();
