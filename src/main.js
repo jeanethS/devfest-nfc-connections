@@ -460,7 +460,8 @@ async function saveProfile(e) {
     status.textContent = 'Publicando…';
     await setDoc(doc(db, 'profiles', nextSlug), { ...data, ownerUid: user.uid });
     profile = { ...data, ownerUid: user.uid }; slug = nextSlug; scene = 'profile'; history.replaceState(null, '', `/?p=${encodeURIComponent(slug)}`);
-    render(); setEditorVisible(true); $('#profile-status').textContent = 'Perfil publicado. Copia el enlace de arriba para grabarlo en tu NFC.';
+    render(); setEditorVisible(false); $('#profile-title')?.focus({ preventScroll: true });
+    toast('Perfil publicado. Ya puedes compartir su QR o grabar el enlace en tu NFC.');
   } catch (error) { status.textContent = `No se pudo publicar. Si la URL ya pertenece a alguien más, elige otra. (${error.code || error.message})`; }
 }
 async function toggleRecord() {
