@@ -73,7 +73,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['issuerUid', 'code', 'createdAt'])
         && request.resource.data.issuerUid == request.auth.uid
         && request.resource.data.code is string
-        && request.resource.data.code.matches('^[a-f0-9]{32}$')
+        && request.resource.data.code.matches('^([a-f0-9]{12}|[a-f0-9]{32})$')
         && request.resource.data.createdAt == request.time
         && getAfter(/databases/$(database)/documents/nfcTags/$(tagId)).data.issuerUid == request.auth.uid;
     }
@@ -95,7 +95,7 @@ service cloud.firestore {
     }
     function isStationStaff() {
       return request.auth != null
-        && request.auth.token.email in ['meloldies@gmail.com'];
+        && request.auth.token.email in ['jeaneth.hernandez.rios@gmail.com'];
     }
   }
 }

@@ -12,7 +12,8 @@ export const activationQR = url => QRCode.toDataURL(url, { errorCorrectionLevel:
 
 export async function prepareTag(db, uid) {
   const id = randomHex(8);
-  const code = randomHex(16);
+  // 48 random bits for cards that are quick to type. Existing 32-character codes remain valid.
+  const code = randomHex(6);
   const batch = writeBatch(db);
   batch.set(doc(db, 'nfcTags', id), {
     issuerUid: uid, state: 'ready', ownerUid: '', profileSlug: '', createdAt: serverTimestamp()

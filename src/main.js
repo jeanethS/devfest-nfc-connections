@@ -11,7 +11,7 @@ import './style.css';
 
 const env = import.meta.env;
 const configured = Boolean(env.VITE_FIREBASE_API_KEY && env.VITE_FIREBASE_PROJECT_ID && env.VITE_FIREBASE_APP_ID);
-const stationEmails = ['meloldies@gmail.com'];
+const stationEmails = ['jeaneth.hernandez.rios@gmail.com'];
 const example = {
   name: '', role: '', intro: '',
   interests: '', offer: '', seek: '', github: '',
@@ -234,7 +234,7 @@ function render() {
     </form></section>
     <dialog id="quick-match" aria-label="Tu señal para encontrar coincidencias"><form id="quick-match-form"><div class="dialog-head"><span class="eyebrow">TU SEÑAL</span><button id="quick-close" type="button" aria-label="Cerrar">×</button></div><h2>¿Qué te mueve?</h2><p class="muted">Tu señal rápida no se guarda en Firestore ni se comparte con la otra persona. Si eliges continuar, los datos que escribas y los repos públicos consultados se usan para pedir preguntas a Gemini; el usuario de GitHub se consulta en GitHub.</p>${input('quick-name','Tu nombre','','Tu nombre')}<label class="editor-field"><span>Intereses · separados por comas</span><textarea id="quick-interests" maxlength="240" placeholder="IA, música, startups…"></textarea></label>${input('quick-offer','Puedo compartir (opcional)','','Una idea, proyecto o experiencia')}${input('quick-seek','Quiero aprender (opcional)','','Una pregunta que me mueve')}${input('quick-github','GitHub público (opcional)','','usuario')}<div class="editor-actions"><button type="submit" class="primary">Encontrar coincidencias</button></div></form></dialog>
     <dialog id="graph-dialog" aria-label="Mi constelación"><div class="dialog-head"><span class="eyebrow">MIS CONEXIONES CONFIRMADAS</span><button id="graph-close" type="button" aria-label="Cerrar">×</button></div><h2>Mi constelación.</h2><p class="muted">Cada línea representa un encuentro que las dos personas confirmaron. Las solicitudes pendientes solo las ven sus participantes.</p><p class="graph-howto">Para confirmar: ambas personas publican su perfil con Google. Una abre el enlace NFC de la otra, entra en «¿Qué tenemos en común?» y pulsa «Proponer encuentro». La persona que recibió la propuesta abre «Mi constelación» y pulsa «Confirmar encuentro». La señal rápida sin cuenta solo sirve para conversar.</p><div id="graph-content" role="status"></div></dialog>
-    <dialog id="claim-dialog" aria-label="Activar etiqueta NFC"><div class="dialog-head"><span class="eyebrow">ESTA SEÑAL TE ESPERA</span><button id="claim-close" type="button" aria-label="Cerrar">×</button></div><h2>Activa tu NFC.</h2><p class="muted">El código viene en la tarjeta entregada junto a esta etiqueta. La URL grabada en el chip no lo contiene.</p><label class="editor-field"><span>Código de activación</span><input id="claim-code" value="${esc(claimCode)}" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Código de la tarjeta"></label><label class="editor-field"><span>Perfil al que quieres vincularla</span><select id="claim-profile" disabled><option>Entra con Google para ver tus perfiles</option></select></label><p id="claim-status" role="status">${user ? 'Comprobando tu perfil…' : 'Entra con Google y publica tu perfil para vincular la etiqueta.'}</p><div class="editor-actions"><button id="claim-signin" class="secondary" type="button" ${user ? 'hidden' : ''}>Entrar con Google</button><button id="claim-create-profile" class="secondary" type="button">Crear mi perfil</button><button id="claim-activate" class="primary" type="button" disabled>Vincular a mi perfil</button></div></dialog>
+    <dialog id="claim-dialog" aria-label="Activar etiqueta NFC"><div class="dialog-head"><span class="eyebrow">ESTA SEÑAL TE ESPERA</span><button id="claim-close" type="button" aria-label="Cerrar">×</button></div><h2>Activa tu NFC.</h2><p class="muted">El código viene en la tarjeta entregada junto a esta etiqueta. La URL grabada en el chip no lo contiene.</p><label class="editor-field"><span>Código de activación</span><input id="claim-code" value="${esc(claimCode)}" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" placeholder="12 caracteres de la tarjeta"></label><label class="editor-field"><span>Perfil al que quieres vincularla</span><select id="claim-profile" disabled><option>Entra con Google para ver tus perfiles</option></select></label><p id="claim-status" role="status">${user ? 'Comprobando tu perfil…' : 'Entra con Google y publica tu perfil para vincular la etiqueta.'}</p><div class="editor-actions"><button id="claim-signin" class="secondary" type="button" ${user ? 'hidden' : ''}>Entrar con Google</button><button id="claim-create-profile" class="secondary" type="button">Crear mi perfil</button><button id="claim-activate" class="primary" type="button" disabled>Vincular a mi perfil</button></div></dialog>
     <dialog id="station-dialog" aria-label="Preparar señales NFC o QR"><div class="dialog-head"><span class="eyebrow">ESTACIÓN NFC / DEVFEST</span><button id="station-close" type="button" aria-label="Cerrar">×</button></div><h2>Prepara las señales.</h2><p class="muted">Cada señal tiene una URL pública que puedes grabar en NFC o compartir como QR. La tarjeta de activación lleva un código privado: entrégala solo a la persona que recibirá esa señal. Imprime ambos tipos por separado.</p><label class="editor-field"><span>Señales por preparar (1–50)</span><input id="station-count" type="number" min="1" max="50" value="40"></label><div class="editor-actions"><button id="station-prepare" class="primary" type="button">Crear señales</button><button id="station-print-public" class="secondary" type="button">Imprimir QR públicos</button><button id="station-print" class="secondary" type="button">Imprimir tarjetas privadas</button></div><p id="station-status" role="status"></p><div id="station-list" class="station-list"></div></dialog>`;
   bind();
   refreshSharingCodes();
@@ -371,6 +371,11 @@ function bind() {
   $('#station-print-public').onclick = () => printStation('public');
   window.addEventListener('afterprint', () => { delete document.body.dataset.stationPrint; });
   $('#station-list').onclick = async event => {
+    const code = event.target.closest('[data-copy-code]');
+    if (code) {
+      try { await navigator.clipboard.writeText(code.dataset.copyCode); toast('Código de activación copiado.'); }
+      catch { toast('No pude copiar el código. Selecciónalo manualmente.'); }
+    }
     const copy = event.target.closest('[data-copy-url]');
     if (copy) {
       try { await navigator.clipboard.writeText(copy.dataset.copyUrl); toast('Enlace copiado.'); }
@@ -380,7 +385,7 @@ function bind() {
     if (write) writePreparedTag(write);
   };
   $('#claim-close').onclick = () => $('#claim-dialog').close();
-  $('#claim-code').oninput = () => { claimCode = $('#claim-code').value.trim().toLowerCase(); };
+  $('#claim-code').oninput = () => { claimCode = $('#claim-code').value.trim().toLowerCase().replace(/[^a-f0-9]/g, ''); };
   $('#claim-signin').onclick = async () => {
     try { await signInWithPopup(auth, new GoogleAuthProvider()); }
     catch (error) { $('#claim-status').textContent = `No se pudo iniciar sesión (${error.code || 'reintenta'}).`; }
@@ -592,8 +597,8 @@ async function refreshClaimStatus() {
 
 async function activateTag() {
   const status = $('#claim-status'), button = $('#claim-activate');
-  claimCode = $('#claim-code').value.trim().toLowerCase();
-  if (!user || !/^[a-f0-9]{16}$/.test(claimId) || !/^[a-f0-9]{32}$/.test(claimCode)) return status.textContent = 'Comprueba el identificador y escribe el código de 32 caracteres de la tarjeta.';
+  claimCode = $('#claim-code').value.trim().toLowerCase().replace(/[^a-f0-9]/g, '');
+  if (!user || !/^[a-f0-9]{16}$/.test(claimId) || !/^([a-f0-9]{12}|[a-f0-9]{32})$/.test(claimCode)) return status.textContent = 'Comprueba el identificador y escribe el código de la tarjeta (12 caracteres; las tarjetas antiguas tienen 32).';
   button.disabled = true; status.textContent = 'Vinculando tu perfil…';
   try {
     const selectedSlug = $('#claim-profile').value;
@@ -621,7 +626,7 @@ async function refreshStation() {
       const url = tagURL(item.id), activation = activationURL(item.id, item.code);
       const publicQR = await activationQR(url);
       const privateQR = item.code ? await activationQR(activation) : '';
-      return `<article class="station-card"><h3>Señal ${esc(item.id)}</h3><p class="station-state">${item.state === 'claimed' ? 'Vinculada' : 'Lista para entregar'}</p><label class="editor-field"><span>URL pública para NFC o QR</span><input readonly value="${esc(url)}"></label><div class="editor-actions"><button class="secondary" type="button" data-copy-url="${esc(url)}">Copiar URL pública</button>${'NDEFReader' in window && window.isSecureContext ? `<button class="secondary" type="button" data-write-id="${esc(item.id)}">Grabar etiqueta</button>` : ''}</div><div class="public-tag-card"><strong>QR PÚBLICO · EQUIVALE AL TOQUE NFC</strong><img src="${publicQR}" alt="QR público de la señal ${esc(item.id)}"><p>Compártelo o imprímelo para quien no tenga NFC. Antes de vincularse abre el registro; después abre el perfil.</p><a class="secondary" href="${publicQR}" download="senal-${esc(item.id)}-publico.png">Descargar QR público</a></div><div class="activation-card"><p>QR PRIVADO DE ACTIVACIÓN · ${esc(item.id)}</p>${privateQR ? `<img src="${privateQR}" alt="QR privado de activación de la señal ${esc(item.id)}">` : ''}<p>Solo para quien recibe la señal: escanea, inicia sesión y vincula tu perfil.</p><p>Código: <strong>${esc(item.code)}</strong></p><small>No publiques ni pegues este QR privado sobre la etiqueta o el QR público.</small></div></article>`;
+      return `<article class="station-card"><h3>Señal ${esc(item.id)}</h3><p class="station-state">${item.state === 'claimed' ? 'Vinculada' : 'Lista para entregar'}</p><label class="editor-field"><span>URL pública para NFC o QR</span><input readonly value="${esc(url)}"></label><div class="editor-actions"><button class="secondary" type="button" data-copy-url="${esc(url)}">Copiar URL pública</button>${'NDEFReader' in window && window.isSecureContext ? `<button class="secondary" type="button" data-write-id="${esc(item.id)}">Grabar etiqueta</button>` : ''}</div><div class="public-tag-card"><strong>QR PÚBLICO · EQUIVALE AL TOQUE NFC</strong><img src="${publicQR}" alt="QR público de la señal ${esc(item.id)}"><p>Compártelo o imprímelo para quien no tenga NFC. Antes de vincularse abre el registro; después abre el perfil.</p><a class="secondary" href="${publicQR}" download="senal-${esc(item.id)}-publico.png">Descargar QR público</a></div><div class="activation-card"><p>QR PRIVADO DE ACTIVACIÓN · ${esc(item.id)}</p>${privateQR ? `<img src="${privateQR}" alt="QR privado de activación de la señal ${esc(item.id)}">` : ''}<p>Solo para quien recibe la señal: escanea, inicia sesión y vincula tu perfil.</p><p>Código: <strong>${esc(item.code.match(/.{1,4}/g)?.join("-") || "")}</strong></p><button class="secondary" type="button" data-copy-code="${esc(item.code)}">Copiar código</button><small>No publiques ni pegues este QR privado sobre la etiqueta o el QR público.</small></div></article>`;
     }));
     target.innerHTML = cards.join('') || '<p>Aún no hay etiquetas preparadas en esta cuenta.</p>';
     $('#station-status').textContent = `${records.length} etiqueta${records.length === 1 ? '' : 's'} preparada${records.length === 1 ? '' : 's'} en esta cuenta.`;
