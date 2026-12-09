@@ -85,6 +85,9 @@ function publicSearchLinks(person) {
   if (person.name && person.name !== 'Tú') links.push(['Buscar artículos y charlas', `"${person.name}" ${person.github ? `"${cleanHandle(person.github)}"` : (person.role || 'tecnología')}`]);
   return links.map(([label, search]) => `<a href="https://www.google.com/search?q=${encodeURIComponent(search)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`).join('');
 }
+function verifiedPublicClue(person, id) {
+  return `<div class="public-clue"><p class="match-kicker">${esc(person.name)} · PISTA PÚBLICA</p>${input(`${id}-title`,'Titular o tema visible','','Título del resultado')}${input(`${id}-url`,'Enlace al resultado','','https://…')}</div>`;
+}
 function calendarFollowup(name) {
   const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
   const after = new Date(tomorrow); after.setDate(after.getDate() + 1);
@@ -172,7 +175,7 @@ function render() {
         ${configured ? input('slug','URL corta (3–32 letras, números o guiones)',slug,'ej. jeaneth-devfest') : ''}
         ${input('name','Nombre',profile.name)}${input('role','A qué te dedicas',profile.role)}
         <label class="editor-field"><span>Tu intro</span><textarea id="intro" maxlength="300">${esc(profile.intro)}</textarea></label>
-        <label class="editor-field"><span>Temas de los que te gustaría conversar · separados por comas</span><textarea id="interests" maxlength="240" placeholder="IA, diseño, música, comunidades…">${esc(profile.interests || '')}</textarea></label>
+        <label class="editor-field"><span>Dos intereses para conversar · separados por coma</span><textarea id="interests" maxlength="240" placeholder="IA, música">${esc(profile.interests || '')}</textarea><small class="help">La comparación usa los dos primeros intereses que escribas.</small></label>
         ${input('offer','Puedo compartir (opcional)',profile.offer || '','Por ejemplo: revisar tu repo de React')}
         ${input('seek','Me gustaría aprender (opcional)',profile.seek || '','Por ejemplo: cómo organizas tu comunidad')}
         <div class="editor-actions"><button id="editor-next" class="primary" type="button">Elegir canales</button></div></div>
@@ -387,9 +390,20 @@ async function getOwnProfile() {
 async function discover() {
   if (matchBusy) return;
   if (user && configured) {
-    try { if (await getOwnProfile()) return analyzeMatch(myProfile); }
+    try {
+      const own = await getOwnProfile();
+      if (own && slug && profile.ownerUid && user.uid !== profile.ownerUid && mySlug !== slug) return analyzeMatch(own);
+    }
     catch { toast('No pude cargar tu perfil; puedes indicar tus intereses para esta conversación.'); }
   }
+  const ownPage = user && user.uid === profile.ownerUid;
+  $('#quick-match').querySelector('h2').textContent = ownPage ? '¿Quién está contigo?' : '¿Qué te mueve?';
+  $('#quick-match').querySelector('.muted').textContent = ownPage
+    ? 'Este es tu perfil. Escribe el nombre y hasta dos intereses de la otra persona para encontrar un punto de partida real. Solo se envían a Gemini si eliges continuar.'
+    : 'Tu señal rápida no se guarda en Firestore ni se comparte con la otra persona. Si eliges continuar, los datos que escribas y los repos públicos consultados se usan para pedir preguntas a Gemini; el usuario de GitHub se consulta en GitHub.';
+  $('#quick-name').closest('label').querySelector('span').textContent = ownPage ? 'Nombre de la otra persona' : 'Tu nombre';
+  $('#quick-interests').closest('label').querySelector('span').textContent = ownPage ? 'Dos intereses de la otra persona' : 'Tus dos intereses';
+  $('#quick-github').closest('label').querySelector('span').textContent = ownPage ? 'GitHub público de la otra persona (opcional)' : 'Tu GitHub público (opcional)';
   $('#quick-match').showModal();
   $('#quick-name').focus();
 }
@@ -399,17 +413,30 @@ async function analyzeMatch(mine) {
   showScene('match');
   const output = $('#match-results');
   output.textContent = 'Buscando puntos de encuentro…';
-  $('#match-save').hidden = !configured || !slug || !profile.ownerUid;
+  $('#match-save').hidden = !configured || !slug || !profile.ownerUid || !user || user.uid === profile.ownerUid || !mine.ownerUid;
   try {
-    const [myRepos, theirRepos] = await Promise.all([publicGithub(mine.github), publicGithub(profile.github)]);
+    const sameGithub = Boolean(mine.github && profile.github && cleanHandle(mine.github).toLowerCase() === cleanHandle(profile.github).toLowerCase());
+    const [myRepos, theirRepos] = await Promise.all([sameGithub ? [] : publicGithub(mine.github), publicGithub(profile.github)]);
     matchEvidence = commonGround(mine, profile, myRepos, theirRepos);
     const hints = matchEvidence.common.length
       ? `<p class="match-kicker">TEMAS Y TECNOLOGÍAS EN COMÚN</p>${matchEvidence.common.map(topic => `<span class="match-chip">✳ ${esc(topic)}</span>`).join('')}`
       : `<p class="match-kicker">UN PUENTE ENTRE IDEAS</p><p>${matchEvidence.bridge.length === 2 ? `${esc(mine.name)}: ${esc(matchEvidence.bridge[0])} · ${esc(profile.name)}: ${esc(matchEvidence.bridge[1])}` : 'Todavía no hay intereses suficientes para afirmar una coincidencia. Una pregunta genuina puede abrir la conversación.'}</p>`;
     const repos = [...myRepos.map(repo => ({ ...repo, person: mine.name })), ...theirRepos.map(repo => ({ ...repo, person: profile.name }))].slice(0, 4);
-    const searches = publicSearchLinks(profile);
+    const searches = [mine, profile].map(person => `<p class="match-kicker">${esc(person.name)}</p>${publicSearchLinks(person)}`).join('');
     const intentions = [mine.offer && `${esc(mine.name)} puede compartir: ${esc(mine.offer)}`, mine.seek && `${esc(mine.name)} quiere aprender: ${esc(mine.seek)}`, profile.offer && `${esc(profile.name)} puede compartir: ${esc(profile.offer)}`, profile.seek && `${esc(profile.name)} quiere aprender: ${esc(profile.seek)}`].filter(Boolean);
-    output.innerHTML = `<div class="affinity-card">${hints}<p class="match-kicker">DE DÓNDE VIENEN ESTAS PISTAS</p><p>${esc(mine.name)}: ${esc(mine.interests || 'sin temas publicados')}<br>${esc(profile.name)}: ${esc(profile.interests || 'sin temas publicados')}</p>${intentions.length ? `<p class="match-kicker">PUEDO COMPARTIR / QUIERO APRENDER</p><p>${intentions.join('<br>')}</p>` : ''}${repos.length ? `<p class="match-kicker">GITHUB PÚBLICO</p>${repos.map(repo => `<a href="${esc(repo.url)}" target="_blank" rel="noopener noreferrer">${esc(repo.person)} · ${esc(repo.name)}${repo.language ? ` (${esc(repo.language)})` : ''}</a>`).join('')}` : ''}${searches ? `<p class="match-kicker">EXPLORAR MÁS EN GOOGLE</p>${searches}<small class="help">Busca titulares y artículos públicos. Comprueba que sean de esta persona antes de usarlos para conversar; Gemini todavía no lee estos resultados.</small>` : ''}</div><div class="affinity-card"><p class="match-kicker">PREGUNTAS PARA SEGUIR PLATICANDO</p><p id="question-loading">Gemini está preparando dos posibilidades…</p><div id="match-questions"></div></div>`;
+    const twoTopics = person => (person.interests || '').split(/[,;\n]/).map(s => s.trim()).filter(Boolean).slice(0, 2).join(' · ') || 'sin intereses escritos';
+    output.innerHTML = `<div class="affinity-card">${hints}<p class="match-kicker">DOS INTERESES POR PERSONA</p><p>${esc(mine.name)}: ${esc(twoTopics(mine))}<br>${esc(profile.name)}: ${esc(twoTopics(profile))}</p>${intentions.length ? `<p class="match-kicker">PUEDO COMPARTIR / QUIERO APRENDER</p><p>${intentions.join('<br>')}</p>` : ''}${sameGithub ? '<small class="help">Ambas señales contienen el mismo usuario de GitHub; verifica que sean dos personas distintas.</small>' : ''}${repos.length ? `<p class="match-kicker">GITHUB PÚBLICO</p>${repos.map(repo => `<a href="${esc(repo.url)}" target="_blank" rel="noopener noreferrer">${esc(repo.person)} · ${esc(repo.name)}${repo.language ? ` (${esc(repo.language)})` : ''}</a>`).join('')}` : ''}<p class="match-kicker">EXPLORAR MÁS EN GOOGLE</p>${searches}<small class="help">Abre resultados públicos de cada persona y verifica su identidad. Google no entrega estos resultados automáticamente a Gemini en esta versión.</small><details class="public-clues"><summary>¿Encontraron algo de ambos en Google?</summary><p>Copien un titular y su enlace de cada persona. Ustedes verifican las fuentes antes de usarlas.</p>${verifiedPublicClue(mine,'mine-clue')}${verifiedPublicClue(profile,'their-clue')}<button id="apply-clues" class="secondary" type="button">Crear preguntas con estas pistas</button><p id="chosen-clues" class="help"></p></details></div><div class="affinity-card"><p class="match-kicker">PREGUNTAS PARA SEGUIR PLATICANDO</p><p id="question-loading">Gemini está preparando dos posibilidades…</p><div id="match-questions"></div></div>`;
+    $('#apply-clues').onclick = async () => {
+      if (matchBusy) return toast('Espera a que terminen las primeras preguntas.');
+      const clues = [['mine-clue',mine],['their-clue',profile]].map(([id,person]) => ({ name: person.name, title: $(`#${id}-title`).value.trim().slice(0,140), url: $(`#${id}-url`).value.trim().slice(0,500) }));
+      if (clues.some(clue => !clue.title || !clue.url)) return toast('Añade un titular y su enlace para cada persona.');
+      if (clues.some(clue => { try { return new URL(clue.url).protocol !== 'https:'; } catch { return true; } })) return toast('Usa enlaces https válidos para las dos pistas.');
+      matchEvidence.publicClues = clues;
+      $('#match-questions').textContent = 'Buscando preguntas basadas en las dos pistas…';
+      const questions = await conversationIdeas(ai, env.VITE_GEMINI_MODEL || 'gemini-3.5-flash-lite', mine, profile, matchEvidence);
+      $('#match-questions').innerHTML = questions.map((question, i) => `<p class="conversation-starter"><span>0${i+1}</span> ${esc(question)}</p>`).join('');
+      $('#chosen-clues').innerHTML = `Fuentes elegidas: ${clues.map(clue => `<a href="${esc(clue.url)}" target="_blank" rel="noopener noreferrer">${esc(clue.name)} · ${esc(clue.title)}</a>`).join(' · ')}`;
+    };
     matchQuestions = await conversationIdeas(ai, env.VITE_GEMINI_MODEL || 'gemini-3.5-flash-lite', mine, profile, matchEvidence);
     $('#question-loading')?.remove();
     const target = $('#match-questions');

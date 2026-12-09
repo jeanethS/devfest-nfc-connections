@@ -7,7 +7,7 @@
 | 0–5 | Demo: tap o enlace, charla cara a cara, mensaje de seguimiento | Se entiende el objetivo humano. |
 | 5–12 | Arquitectura: Hosting, Auth, Firestore, reglas, App Check, AI Logic, GitHub público | Se identifica cada dato y su permiso. |
 | 12–20 | Cada quien publica temas, qué puede compartir, qué quiere aprender y canal preferido; el NFC es opcional | Enlace propio. |
-| 20–29 | En parejas, eligen una pregunta, escuchan y hacen otra a partir de la respuesta; dictan o escriben el detalle | Una nota comprobada por quien la escuchó. |
+| 20–29 | En parejas, comparan dos intereses por persona; opcionalmente verifican una pista pública por cada una. Eligen una pregunta, escuchan y hacen otra a partir de la respuesta | Una nota comprobada por quien la escuchó. |
 | 29–35 | Proponen siguiente paso y encuentro; la otra persona confirma; redactan el mensaje y abren Calendar | Grafo privado y siguiente paso deliberado. |
 | 35–40 | Hipótesis, límites, forks y PRs | Siguiente experimento de cada comunidad. |
 

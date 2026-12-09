@@ -14,6 +14,8 @@ Código abierto para talleres y comunidades. Un tag NFC, sticker, llavero, braza
 La app **no** importa automáticamente el historial de LinkedIn/Instagram, detecta seguidores ni envía mensajes o follow automáticos. El grafo refleja confirmaciones dentro de la app, no relaciones inferidas de redes sociales.
 Las búsquedas abren Google; sus resultados no se incorporan a Gemini sin revisión. El grounding automático de Gemini con Google Search no está disponible en el nivel gratuito del modelo de esta demo, y la antigua Custom Search JSON API está cerrada a nuevos clientes.
 
+La comparación toma los **dos primeros intereses de cada persona**. Si la dueña abre su propio enlace, la app pide los datos de quien está con ella. Opcionalmente, ambas pueden elegir un resultado de Google con título y URL por persona y pedir nuevas preguntas. Gemini recibe únicamente las pistas elegidas, y si responde de forma genérica se muestran preguntas locales basadas en las pistas.
+
 ## Prueba local
 
 ```bash

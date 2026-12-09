@@ -110,6 +110,12 @@ dialog{width:min(650px,calc(100% - 24px));max-height:min(90svh,850px);overflow:a
 #next-step { font-size:1rem;padding:13px 16px; }
 #detail + .answer-label { margin-top:20px; }
 #transcribe:disabled { opacity:.55;cursor:wait; }
+.public-clues { margin-top:16px;border-top:1px solid #9b79b45c;padding-top:14px; }
+.public-clues summary { cursor:pointer;color:#bdf5ea;font-weight:600; }
+.public-clue { display:grid;grid-template-columns:1fr 1fr;gap:10px; }
+.public-clue .match-kicker { grid-column:1/-1; }
+.public-clue .editor-field { min-width:0; }
+@media(max-width:640px){.public-clue{grid-template-columns:1fr;}}
 .match-kicker { font-size:.67rem;letter-spacing:.16em;font-weight:700;color:#a6eee1!important;margin:0 0 10px!important; }
 .match-chip { display:inline-block;padding:7px 13px;border-radius:30px;margin:2px 6px 10px 0;color:#ebc8ff;background:#6a35745e;border:1px solid #b777c87a; }
 .conversation-starter { display:flex;gap:12px;font-size:1.05rem; }
