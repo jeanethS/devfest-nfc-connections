@@ -166,17 +166,21 @@ function taperedSurface(stations, widthAxis) {
   const centerline=new T.CatmullRomCurve3(stations.map(([x,y,z])=>point(x,y,z)));
   const pos=[],uv=[],idx=[];
   const rings=(stations.length-1)*5, sides=16;
-  for(let j=0;j<=rings;j++){
-    const u=j/rings, center=centerline.getPoint(u);
+  function sample(u,a){
+    const center=centerline.getPoint(u);
     const tangent=centerline.getTangent(u);
     const normal=widthAxis.clone().addScaledVector(tangent,-widthAxis.dot(tangent)).normalize();
     const depth=tangent.clone().cross(normal).normalize();
     const k=Math.min(stations.length-2,Math.floor(u*(stations.length-1))), f=u*(stations.length-1)-k;
     const w=T.MathUtils.lerp(stations[k][3],stations[k+1][3],f);
     const h=T.MathUtils.lerp(stations[k][4],stations[k+1][4],f);
+    return center.addScaledVector(normal,w*Math.cos(a)).addScaledVector(depth,h*Math.sin(a));
+  }
+  for(let j=0;j<=rings;j++){
+    const u=j/rings;
     for(let i=0;i<=sides;i++){
       const a=i/sides*tau;
-      const v=center.clone().addScaledVector(normal,w*Math.cos(a)).addScaledVector(depth,h*Math.sin(a));
+      const v=sample(u,a);
       pos.push(v.x,v.y,v.z);uv.push(u,i/sides);
       if(i&&j){const n=j*(sides+1)+i;idx.push(n-sides-2,n-1,n,n-sides-2,n,n-sides-1);}
     }
@@ -184,23 +188,30 @@ function taperedSurface(stations, widthAxis) {
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  geo.setIndex(idx);geo.computeVertexNormals();return geo;
+  geo.setIndex(idx);geo.computeVertexNormals();geo.userData.sample=sample;return geo;
 }
 
 function hand(side,clock){
   const rig=new T.Group(), tint=new T.Color(side<0?0xba90ff:0xf38acb);
   const skin=new T.ShaderMaterial({
-    uniforms:{tint:{value:tint},time:clock},side:T.DoubleSide,
-    vertexShader:`varying vec2 p;varying vec3 n,v;void main(){p=uv;vec4 mv=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;v=-mv.xyz;gl_Position=projectionMatrix*mv;}`,
-    fragmentShader:`varying vec2 p;varying vec3 n,v;uniform vec3 tint;uniform float time;${noise}
+    uniforms:{tint:{value:tint},time:clock},side:T.DoubleSide,transparent:true,depthWrite:false,
+    vertexShader:`varying vec3 localPoint,n,v;void main(){localPoint=position;vec4 mv=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;v=-mv.xyz;gl_Position=projectionMatrix*mv;}`,
+    fragmentShader:`varying vec3 localPoint,n,v;uniform vec3 tint;uniform float time;${noise}
     void main(){
-      vec2 tiles=p*vec2(26.,13.);vec2 d=abs(fract(tiles-.5)-.5)/max(fwidth(tiles),vec2(.0001));
-      float grid=1.-min(min(d.x,d.y),1.);float glitter=hash(floor(tiles));
-      float rim=pow(1.-abs(dot(normalize(n),normalize(v))),2.3);
-      float key=max(0.,dot(faceforward(normalize(n),-normalize(v),normalize(n)),normalize(vec3(-.4,.9,.7))));
-      vec3 rgb=mix(tint,vec3(.90,.68,1.),.27)*(.16+key*.34+grid*.34+rim*.68+smoothstep(.91,1.,glitter)*.34);
-      rgb+=vec3(.12,.34,.44)*rim*(.6+.4*sin(time*.6+p.x*8.));
-      gl_FragColor=vec4(rgb,1.);}`
+      vec3 normal=normalize(n), eye=normalize(v);
+      float facing=abs(dot(normal,eye));
+      float rim=pow(1.-facing,1.7);
+      float fine=noise2(localPoint.xy*185.+localPoint.z*39.);
+      float cloud=noise2(localPoint.xy*9.+vec2(time*.07,-time*.035));
+      float threads=pow(.5+.5*sin(localPoint.y*175.+localPoint.x*29.+cloud*6.),13.);
+      float pearl=smoothstep(.986,1.,hash(floor(localPoint.xy*245.)))*(.25+.5*fine);
+      vec3 lilac=mix(tint,vec3(.68,.77,1.),.29+.29*cloud);
+      vec3 aurora=mix(vec3(.67,.30,.83),vec3(.39,.73,.98),smoothstep(.23,.75,cloud));
+      vec3 color=lilac*(.26+.25*fine)+aurora*(.16+.15*cloud)+vec3(.66,.84,1.)*threads*.27;
+      color+=vec3(.93,.69,1.)*rim*(.48+.31*cloud);
+      color+=vec3(.75,.92,1.)*pearl*.43;
+      float alpha=.24+.16*cloud+.39*rim+.07*threads;
+      gl_FragColor=vec4(color,min(alpha,.83));}`
   });
   const palm=[
     [-.79,-.13,-.03,.19,.12],[-.46,-.07,0,.165,.105],[-.24,-.035,0,.22,.13],
@@ -213,8 +224,45 @@ function hand(side,clock){
     [[.23,-.155,0,.065,.062],[.38,-.17,.06,.055,.053],[.44,-.25,.12,.045,.041],[.41,-.32,.13,.031,.034],[.385,-.33,.115,.009,.009]],
     [[-.13,.13,.06,.11,.105],[.05,.28,.11,.093,.091],[.21,.38,.16,.077,.07],[.34,.405,.22,.061,.056],[.40,.38,.24,.015,.017]]
   ];
-  for(const section of [palm,...digits])rig.add(new T.Mesh(taperedSurface(section,point(0,1,0)),skin));
-  const spark=new T.MeshBasicMaterial({color:side<0?0xb4faff:0xffc4ec});
+  const strands=[],strandColors=[],motes=[];
+  for(const [sectionIndex,section] of [palm,...digits].entries()){
+    const geometry=taperedSurface(section,point(0,1,0));
+    rig.add(new T.Mesh(geometry,skin));
+    const sample=geometry.userData.sample, count=sectionIndex?16:34;
+    for(let i=0;i<count;i++){
+      const angle=.11*Math.PI+.78*Math.PI*(i+.5)/count;
+      const phase=seed(i+sectionIndex*79)*tau;
+      const glow=new T.Color().setRGB(.65+.24*seed(i+14),.45+.40*seed(i+41),.91);
+      for(let j=0;j<29;j++){
+        for(const step of [j,j+1]){
+          const u=.018+step/29*.95;
+          const a=angle+.055*Math.sin(u*8.+phase);
+          const v=sample(u,a);v.z+=.0025;
+          strands.push(v.x,v.y,v.z);
+          const light=.58+.40*Math.sin(u*Math.PI)+.17*Math.sin(u*18.+phase+clock.value);
+          strandColors.push(glow.r*light,glow.g*light,glow.b*light);
+        }
+      }
+    }
+    const total=sectionIndex?210:540;
+    for(let i=0;i<total;i++){
+      const u=.03+.94*seed(i*3+sectionIndex*991);
+      const a=tau*seed(i*7+sectionIndex*223);
+      const v=sample(u,a);v.z+=.003;
+      motes.push(v.x,v.y,v.z);
+    }
+  }
+  const fiberGeo=new T.BufferGeometry();
+  fiberGeo.setAttribute('position',new T.Float32BufferAttribute(strands,3));
+  fiberGeo.setAttribute('color',new T.Float32BufferAttribute(strandColors,3));
+  rig.add(new T.LineSegments(fiberGeo,new T.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.62,depthWrite:false,blending:T.AdditiveBlending})));
+  const moteGeo=new T.BufferGeometry();moteGeo.setAttribute('position',new T.Float32BufferAttribute(motes,3));
+  rig.add(new T.Points(moteGeo,new T.ShaderMaterial({
+    uniforms:{time:clock},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`uniform float time;varying float sparkle;void main(){sparkle=.5+.5*sin(time*1.6+position.x*47.+position.y*83.);vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=1.1+2.0*sparkle;}`,
+    fragmentShader:`varying float sparkle;void main(){float d=length(gl_PointCoord-.5)*2.;float a=(1.-smoothstep(.18,1.,d))*(.18+.57*sparkle);gl_FragColor=vec4(.78,.81,1.,a);}`
+  })));
+  const spark=new T.MeshBasicMaterial({color:side<0?0xb4faff:0xffc4ec,transparent:true,opacity:.62,depthWrite:false});
   ellipsoid(rig,point(.965,.399,.095),point(.044,.029,.035),spark);
   rig.scale.x=-side;
   rig.rotation.z=side<0?.12:-.23;
