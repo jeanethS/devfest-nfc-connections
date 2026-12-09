@@ -1,0 +1,48 @@
+# Agente de continuidad · Cloud Run
+
+Servicio opcional para preparar un seguimiento con una persona que ya publicó su perfil y abrió el perfil de otra. **Código listo; el servicio no está desplegado en el proyecto DevFest.** La app muestra el botón solo cuando se configura `VITE_AGENT_API_URL` y se vuelve a compilar/desplegar Hosting.
+
+## Qué hace
+
+1. Comprueba Firebase ID token y, al desplegar con `REQUIRE_APPCHECK=true`, también App Check.
+2. Lee en Firestore los dos perfiles públicos, verifica que el perfil propio pertenezca al usuario y que el otro sea de otra cuenta.
+3. Compara dos intereses por persona. Solo si se marca la casilla consulta repos públicos de los handles declarados; nunca rastrea LinkedIn o Instagram.
+4. Pide a Gemini una pregunta, un siguiente paso y un borrador editable. Si falla, produce un plan local sin registrar la nota. Limita la generación a tres solicitudes por UID por minuto **por instancia**; para producción, usa un límite centralizado adicional.
+5. La persona puede copiar el borrador o poner el paso en una propuesta que la otra persona debe confirmar. El servicio no envía mensajes ni crea una conexión por sí solo.
+
+## Seguridad y límites
+
+`ALLOWED_ORIGIN` restringe el navegador, pero **no sustituye** Firebase Auth. Cloud Run recibe peticiones públicas para permitir el bearer de Firebase en la propia app; `verifyIdToken` y la propiedad de Firestore son el verdadero control. El endpoint de salud es público. El código no escribe notas en Firestore ni guarda perfiles en logs; no hay tarea programada. El limitador en memoria no es una garantía global contra abuso. Establece cuotas y un tope de gasto para Gemini, además de `max-instances`.
+
+## Prueba local de la lógica
+
+```bash
+cd agent-service
+npm test
+```
+
+Para arrancar el servidor hace falta `npm install`, credenciales de aplicación con permiso de lectura a Firestore y `GEMINI_API_KEY`; no publiques esa clave ni la pongas en Vite.
+
+## Despliegue cuando una cuenta autorizada active la facturación
+
+1. Comprueba el proyecto con `gcloud config get-value project`; para esta demo debe ser `devfest-nfc-jeaneth-2026-1207`. **Cloud Run requiere billing**. Si se vincula billing al mismo proyecto Firebase Spark, Gemini Developer API pasa a uso de pago para todas las llamadas, incluidas las de AI Logic. Hazlo de forma consciente.
+2. Crea una cuenta de servicio dedicada con permiso `roles/datastore.user` sobre el proyecto, y acceso `roles/secretmanager.secretAccessor` solo al secreto que contiene la clave de Gemini. Prepara el secreto `devfest-gemini-key` en Secret Manager; no uses `--set-env-vars` para introducir su valor.
+3. Con esa identidad, despliega (sustituye `PROJECT_NUMBER` por el real de la consola y revisa región):
+
+```bash
+gcloud run deploy devfest-connection-agent \
+  --project devfest-nfc-jeaneth-2026-1207 \
+  --source agent-service \
+  --region us-central1 \
+  --service-account agent-runtime@devfest-nfc-jeaneth-2026-1207.iam.gserviceaccount.com \
+  --allow-unauthenticated \
+  --min-instances 0 --max-instances 2 --cpu 1 --memory 512Mi \
+  --set-env-vars ALLOWED_ORIGIN=https://devfest-nfc-jeaneth-2026-1207.web.app,REQUIRE_APPCHECK=true \
+  --set-secrets GEMINI_API_KEY=devfest-gemini-key:latest
+```
+
+4. En el `.env` **de la web**, define `VITE_AGENT_API_URL` con la URL base que devuelve Cloud Run (sin `/api/agent/plan`). Compila y despliega Hosting. Prueba con dos perfiles de cuentas distintas y una nota inventada. Verifica rechazo de otra cuenta, rechazo sin App Check y fallback sin Gemini. No actives el botón en producción antes de esta prueba.
+
+Para un evento de 40–80 conversaciones y dos llamadas de ~1,500 tokens de entrada + 300 de salida por conversación, Cloud Run con escala a cero probablemente estará dentro de su nivel gratuito. Gemini 3.5 Flash-Lite en tier de pago cobra USD $0.30/M tokens de entrada y $2.50/M de salida a fecha de este documento: ~USD $0.10–$0.20 en ese ejemplo, sin contar otras funciones Gemini (preguntas, audio) ni uso adicional. Un job diario de Cloud Scheduler entra en los primeros tres jobs gratuitos de la cuenta de facturación, pero **este servicio todavía no implementa recordatorios automáticos**. Revisa tarifas, cuota y estado de facturación antes del taller.
+
+Fuentes: [Cloud Run pricing](https://cloud.google.com/run/pricing), [Firebase AI Logic pricing](https://firebase.google.com/docs/ai-logic/pricing), [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing), [Cloud Scheduler pricing](https://cloud.google.com/scheduler/pricing).

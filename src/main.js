@@ -1,7 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { getFirestore, doc, getDoc, setDoc, collection, query, where, limit, getDocs, updateDoc, serverTimestamp } from 'firebase/firestore';
-import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider, getToken as getAppCheckToken } from 'firebase/app-check';
 import { getAI, getGenerativeModel, GoogleAIBackend } from 'firebase/ai';
 import { startMotion, setStoryBeat, syncMotion, burst } from './motion.js';
 import { publicGithub, commonGround, conversationIdeas } from './connection-agent.js';
@@ -27,7 +27,7 @@ function localPreview() {
   catch { return example; }
 }
 
-let auth, db, ai, user = null, profile = configured ? example : localPreview();
+let auth, db, ai, appCheck, user = null, profile = configured ? example : localPreview();
 let photo = null, audio = null, recorder = null, scene = 'profile', question = 0, message = '', switching = false;
 let myProfile = null, mySlug = '', matchEvidence = null, matchQuestions = [], matchBusy = false;
 let nextStepProposal = '';
@@ -58,7 +58,7 @@ if (configured) {
     messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID
   });
   if (env.VITE_APPCHECK_SITE_KEY) {
-    initializeAppCheck(app, {
+    appCheck = initializeAppCheck(app, {
       provider: new ReCaptchaEnterpriseProvider(env.VITE_APPCHECK_SITE_KEY),
       isTokenAutoRefreshEnabled: true
     });
@@ -165,7 +165,7 @@ function render() {
         </div><span class="scene-counter">MUEVE TU CURSOR · LA CONEXIÓN RESPONDE</span>
       </section>
       <section id="match-scene" class="scene scene-match" aria-labelledby="match-title" hidden>
-        <div class="match-content"><span class="eyebrow">DOS SEÑALES / UN PUNTO DE PARTIDA</span><h2 id="match-title" class="message-title" tabindex="-1">Hablemos de<br><em>lo que nos une.</em></h2><p class="question-description">Estas pistas vienen de lo que ambas personas eligieron compartir. Úsalas para empezar la charla que ya está sucediendo.</p><div id="match-results" class="match-results" role="status">Buscando señales en común…</div><div class="affinity-card next-step-card"><label class="answer-label" for="proposed-step">Nuestro siguiente paso (opcional)</label><input id="proposed-step" class="answer" maxlength="160" value="${esc(nextStepProposal)}" placeholder="Por ejemplo: compartirnos el repo mañana"><small class="help">Propón algo concreto después de hablar. La otra persona lo verá al decidir si confirma el encuentro.</small></div><div class="scene-actions"><button id="match-save" class="primary" type="button">Proponer encuentro ✳</button><button id="match-message" class="secondary" type="button">Escribir después</button><button id="match-back" class="text-button" type="button">← Volver al perfil</button></div><small class="help">El agente propone preguntas, no deduce amistad ni analiza cuentas privadas. La otra persona confirma antes de que el encuentro aparezca en el grafo.</small></div>
+        <div class="match-content"><span class="eyebrow">DOS SEÑALES / UN PUNTO DE PARTIDA</span><h2 id="match-title" class="message-title" tabindex="-1">Hablemos de<br><em>lo que nos une.</em></h2><p class="question-description">Estas pistas vienen de lo que ambas personas eligieron compartir. Úsalas para empezar la charla que ya está sucediendo.</p><div id="match-results" class="match-results" role="status">Buscando señales en común…</div>${env.VITE_AGENT_API_URL ? `<div class="affinity-card next-step-card"><label class="answer-label" for="agent-memory">¿Qué recuerdas de la conversación? (opcional)</label><textarea id="agent-memory" class="answer" maxlength="500" rows="3" placeholder="Una idea o detalle que escuchaste de verdad"></textarea><label class="agent-consent"><input id="agent-github" type="checkbox"> También consultar nuestros repos públicos de GitHub</label><small class="help">Al pulsar, tu nota y los datos públicos de ambos perfiles se envían a Cloud Run y Gemini para preparar una propuesta. Revisa todo antes de usarlo; nada se envía a la otra persona automáticamente.</small><div class="editor-actions"><button id="agent-plan" class="secondary" type="button">Preparar seguimiento con el agente ✳</button></div><div id="agent-result" role="status"></div></div>` : ''}<div class="affinity-card next-step-card"><label class="answer-label" for="proposed-step">Nuestro siguiente paso (opcional)</label><input id="proposed-step" class="answer" maxlength="160" value="${esc(nextStepProposal)}" placeholder="Por ejemplo: compartirnos el repo mañana"><small class="help">Propón algo concreto después de hablar. La otra persona lo verá al decidir si confirma el encuentro.</small></div><div class="scene-actions"><button id="match-save" class="primary" type="button">Proponer encuentro ✳</button><button id="match-message" class="secondary" type="button">Escribir después</button><button id="match-back" class="text-button" type="button">← Volver al perfil</button></div><small class="help">El agente prepara propuestas editables, no deduce amistad ni analiza cuentas privadas. La otra persona confirma antes de que el encuentro aparezca en el grafo.</small></div>
       </section>
       <section id="encounter-scene" class="scene scene-encounter" aria-label="Recordemos el encuentro" hidden>
         <div class="scene-topline"><span class="eyebrow">EL ENCUENTRO / <span id="step-count">01</span> DE 03</span><div id="progress" class="progress" aria-label="Progreso de preguntas"><span></span><span></span><span></span></div></div>
@@ -302,6 +302,11 @@ function bind() {
   $('#match-back').onclick = () => withTransition('VOLVIENDO AL PERFIL', () => showScene('profile'), 'return');
   $('#match-message').onclick = () => { nextStepProposal = $('#proposed-step').value.trim(); withTransition('LLEVANDO LA CONVERSACIÓN', () => { showScene('encounter', false); $('#next-step').value = nextStepProposal; setQuestion(0); }, 'depart'); };
   $('#match-save').onclick = saveEncounter;
+  $('#agent-plan')?.addEventListener('click', prepareAgentPlan);
+  $('#agent-result')?.addEventListener('click', event => {
+    if (event.target.closest('[data-use-step]')) { $('#proposed-step').value = event.target.closest('[data-use-step]').dataset.useStep; toast('Siguiente paso añadido. Puedes editarlo antes de proponer el encuentro.'); }
+    if (event.target.closest('[data-use-message]')) { const draft = event.target.closest('[data-use-message]').dataset.useMessage; showMessage(draft); }
+  });
   $('#quick-close').onclick = () => $('#quick-match').close();
   $('#quick-match-form').onsubmit = e => { e.preventDefault(); myProfile = { name: $('#quick-name').value.trim() || 'Tú', interests: $('#quick-interests').value.trim(), offer: $('#quick-offer').value.trim(), seek: $('#quick-seek').value.trim(), github: $('#quick-github').value.trim(), intro: '' }; $('#quick-match').close(); analyzeMatch(myProfile); };
   $('#open-graph').onclick = openGraph;
@@ -658,6 +663,32 @@ async function analyzeMatch(mine) {
     if (target) target.innerHTML = matchQuestions.map((question, i) => `<p class="conversation-starter"><span>0${i+1}</span> ${esc(question)}</p>`).join('');
   } catch { output.textContent = 'No pudimos completar el análisis. Prueba con los intereses que compartieron.'; }
   finally { matchBusy = false; }
+}
+
+async function prepareAgentPlan() {
+  if (!user || !slug || !profile.ownerUid || user.uid === profile.ownerUid) return toast('Entra con Google y abre el perfil de otra persona.');
+  const button = $('#agent-plan'), result = $('#agent-result');
+  button.disabled = true; result.textContent = 'Preparando una propuesta basada en lo que compartieron…';
+  try {
+    if (!(await getOwnProfile())) return result.textContent = 'Publica tu propio perfil para usar el agente.';
+    const token = await user.getIdToken();
+    const appCheckToken = appCheck ? (await getAppCheckToken(appCheck)).token : '';
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 18000);
+    let response;
+    try {
+      response = await fetch(`${env.VITE_AGENT_API_URL.replace(/\/$/, '')}/api/agent/plan`, {
+        method: 'POST', signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(appCheckToken ? { 'X-Firebase-AppCheck': appCheckToken } : {}) },
+        body: JSON.stringify({ mySlug, theirSlug: slug, memory: $('#agent-memory').value.trim(), includeGithub: $('#agent-github').checked })
+      });
+    } finally { clearTimeout(timeout); }
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const plan = await response.json();
+    if (!plan.nextStep || !plan.message) throw new Error('respuesta incompleta');
+    result.innerHTML = `<p class="match-kicker">PROPUESTA PARA REVISAR · ${plan.source === 'gemini' ? 'GEMINI' : 'RESPALDO LOCAL'}</p><p><strong>Para seguir platicando:</strong> ${esc(plan.question)}</p><p><strong>Un siguiente paso:</strong> ${esc(plan.nextStep)}</p><p><strong>Borrador:</strong> ${esc(plan.message)}</p><small class="help">${esc(plan.why || '')} Nadie recibirá nada hasta que tú decidas compartirlo.</small><div class="editor-actions"><button type="button" class="secondary" data-use-step="${esc(plan.nextStep)}">Usar siguiente paso</button><button type="button" class="secondary" data-use-message="${esc(plan.message)}">Editar mensaje</button></div>`;
+  } catch (error) { result.textContent = `El agente no está disponible (${error.name === 'AbortError' ? 'tiempo agotado' : error.message}). Puedes escribir el siguiente paso tú.`; }
+  finally { button.disabled = false; }
 }
 
 async function saveEncounter() {

@@ -131,6 +131,9 @@ body[data-editor="open"] .journey,body[data-editor="open"] .site-footer{display:
 .affinity-card a { display:inline-block;color:#a6eee1;margin:5px 14px 5px 0;text-underline-offset:3px; }
 .next-step-card { margin-top:18px; }
 .next-step-card .answer { font-size:1rem;padding:12px 15px; }
+.agent-consent { display:flex;align-items:center;gap:10px;margin:14px 0;color:#dfd0ec;font-size:.92rem; }
+.agent-consent input { accent-color:#91e7d6;width:18px;height:18px;flex:none; }
+#agent-result:not(:empty) { margin-top:18px;border-top:1px solid #6b527c;padding-top:16px; }
 #next-step { font-size:1rem;padding:13px 16px; }
 #detail + .answer-label { margin-top:20px; }
 #transcribe:disabled { opacity:.55;cursor:wait; }

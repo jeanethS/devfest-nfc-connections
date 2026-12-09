@@ -16,6 +16,8 @@ La página principal comienza con tres preguntas para crear tu propia identidad 
 - Escena Three.js de manos, mariposa y portal, con alternativa estática para movimiento reducido o falta de WebGL.
 
 La app **no** importa automáticamente el historial de LinkedIn/Instagram, detecta seguidores ni envía mensajes o follow automáticos. El grafo refleja confirmaciones dentro de la app, no relaciones inferidas de redes sociales.
+
+**Agente de continuidad (opcional, listo en código y pendiente de desplegar):** `agent-service/` prepara con Cloud Run un siguiente paso y un borrador editable a partir de dos perfiles y una nota voluntaria. Verifica Google Auth/App Check, consulta GitHub solo si se elige, y deja toda acción externa en manos de las personas. Sin `VITE_AGENT_API_URL` la web conserva el flujo actual. Lee [su guía de despliegue y costos](agent-service/README.md); este servicio no está activo en la demo pública y requiere una cuenta con acceso al proyecto y facturación.
 Las búsquedas abren Google; sus resultados no se incorporan a Gemini sin revisión. El grounding automático de Gemini con Google Search no está disponible en el nivel gratuito del modelo de esta demo, y la antigua Custom Search JSON API está cerrada a nuevos clientes.
 
 La comparación toma los **dos primeros intereses de cada persona**. Si la dueña abre su propio enlace, la app pide los datos de quien está con ella. Opcionalmente, ambas pueden elegir un resultado de Google con título y URL por persona y pedir nuevas preguntas. Gemini recibe únicamente las pistas elegidas, y si responde de forma genérica se muestran preguntas locales basadas en las pistas.
