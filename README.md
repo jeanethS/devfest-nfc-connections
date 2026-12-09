@@ -44,6 +44,10 @@ Abre la dirección que muestra Vite. Sin `.env` hay perfil de muestra, coinciden
 
 El prototipo está diseñado para un proyecto Spark. Las cuotas de Firebase y Gemini se comparten por proyecto y pueden variar; prepara perfiles de respaldo y prueba con el volumen esperado de asistentes. No uses Cloud Functions ni Storage si tu objetivo es seguir en Spark. El perfil de muestra y la identidad visual son intencionalmente de Jeaneth para la demo: hazlos tuyos al bifurcar el repo.
 
+## Etiquetas pregrabadas para iPhone
+
+En la cuenta autorizada para la estación, **Preparar NFC** crea identificadores y tarjetas de activación imprimibles (hasta 40 por lote). Cada etiqueta recibe solo su URL pública `?t=identificador`; su tarjeta separada contiene un QR de activación con código privado. La persona escanea ese QR con su iPhone, inicia sesión, elige un perfil y lo vincula. Después puede editar el perfil sin regrabar el chip. En un fork, configura las cuentas de la estación en `firestore.rules` y `src/main.js`. Prueba el flujo con dos cuentas y una etiqueta física antes del evento.
+
 ## Participa
 
 Puedes hacer **fork** y adaptar el recorrido a tu evento, o mandar un **pull request** con una mejora reutilizable. Lee [CONTRIBUTING.md](CONTRIBUTING.md) y el [ejercicio del taller](docs/workshop.md). Un aporte valioso mide si las personas volvieron a conversar, no cuántas tarjetas se abrieron.

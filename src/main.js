@@ -5,10 +5,12 @@ import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-ch
 import { getAI, getGenerativeModel, GoogleAIBackend } from 'firebase/ai';
 import { startMotion, setStoryBeat, syncMotion, burst } from './motion.js';
 import { publicGithub, commonGround, conversationIdeas } from './connection-agent.js';
+import { prepareTag, issuedTags, tagRecord, claimTag, tagURL, activationURL, activationQR } from './tag-flow.js';
 import './style.css';
 
 const env = import.meta.env;
 const configured = Boolean(env.VITE_FIREBASE_API_KEY && env.VITE_FIREBASE_PROJECT_ID && env.VITE_FIREBASE_APP_ID);
+const stationEmails = ['infra@miprimerachamba.ai', 'jeaneth.hernandez.r@gmail.com'];
 const example = {
   name: 'Jeaneth', role: 'Software Engineer · comunidad tech',
   intro: 'Me gustan las ideas que conectan tecnología con personas. ¿Qué podríamos construir después de conocernos?',
@@ -30,8 +32,13 @@ let auth, db, ai, user = null, profile = configured ? example : localPreview();
 let photo = null, audio = null, recorder = null, scene = 'profile', question = 0, message = '', switching = false;
 let myProfile = null, mySlug = '', matchEvidence = null, matchQuestions = [], matchBusy = false;
 let nextStepProposal = '';
-let slug = new URLSearchParams(location.search).get('p') || '';
-let profileLoaded = !slug || !configured;
+const initialParams = new URLSearchParams(location.search);
+let slug = initialParams.get('p') || '';
+let tagId = initialParams.get('t') || '';
+let claimId = initialParams.get('claim') || '';
+let claimCode = new URLSearchParams(location.hash.slice(1)).get('code') || '';
+if (claimCode) history.replaceState(null, '', `${location.pathname}?${initialParams}`);
+let profileLoaded = (!slug && !tagId) || !configured;
 const appEl = document.getElementById('app');
 const transition = document.getElementById('transition');
 const boot = document.getElementById('boot');
@@ -125,18 +132,19 @@ function linkMarkup(links) {
 
 function render() {
   const ownerLabel = user ? 'Editar mi perfil' : 'Crear mi perfil';
+  const claiming = Boolean(claimId);
   appEl.innerHTML = `
     <header class="site-header"><a class="brand" href="#" id="home"><span class="brand-mark" aria-hidden="true">✳</span> DEVFEST / NFC CONNECTION</a>
-      <div class="header-right"><span class="header-index">UNA CONEXIÓN QUE CONTINÚA / 001</span><button id="open-graph" class="header-button" type="button">Mi constelación</button><button id="edit" class="header-button" type="button">${ownerLabel}</button></div></header>
+      <div class="header-right"><span class="header-index">UNA CONEXIÓN QUE CONTINÚA / 001</span>${stationEmails.includes(user?.email) ? '<button id="open-station" class="header-button" type="button">Preparar NFC</button>' : ''}<button id="open-graph" class="header-button" type="button">Mi constelación</button><button id="edit" class="header-button" type="button">${ownerLabel}</button></div></header>
     <main class="journey">
       <section id="profile-scene" class="scene scene-profile" aria-labelledby="profile-title">
         <div class="profile-content">
-          <span class="eyebrow">ENCONTRASTE UNA SEÑAL</span>
-          <h1 id="profile-title" class="profile-title" tabindex="-1">Hola, soy<br><em>${esc(profile.name)}</em>.</h1>
-          <p class="role">${esc(profile.role)}</p><p class="intro">${esc(profile.intro)}</p>
-          <div class="scene-actions"><button id="discover" class="primary" type="button">¿Qué tenemos en común? ✳</button><button id="start" class="secondary" type="button">Dejar un mensaje</button>
+          <span class="eyebrow">${claiming ? 'UNA SEÑAL POR ACTIVAR' : 'ENCONTRASTE UNA SEÑAL'}</span>
+          <h1 id="profile-title" class="profile-title" tabindex="-1">${claiming ? 'Esta señal<br><em>espera por ti.</em>' : `Hola, soy<br><em>${esc(profile.name)}</em>.`}</h1>
+          <p class="role">${claiming ? 'Tu NFC puede llevar a un perfil que seguirá creciendo contigo.' : esc(profile.role)}</p><p class="intro">${claiming ? 'Activa tu etiqueta con el código que recibiste junto a ella.' : esc(profile.intro)}</p>
+          <div class="scene-actions">${claiming ? '<button id="reopen-claim" class="primary" type="button">Activar esta etiqueta ✳</button>' : ''}<button id="discover" class="primary" type="button" ${claiming ? 'hidden' : ''}>¿Qué tenemos en común? ✳</button><button id="start" class="secondary" type="button" ${claiming ? 'hidden' : ''}>Dejar un mensaje</button>
             ${!slug ? '<button id="create-inline" class="secondary" type="button">Crear mi perfil NFC</button>' : ''}</div>
-          <div class="direct-contact"><p class="mini-label">O ELIGE UN CANAL DIRECTO</p><div id="quick-channels" class="channel-list">${linkMarkup(publicContactLinks()) || '<span class="help">Los canales aparecerán cuando se publique el perfil.</span>'}</div></div>
+          <div class="direct-contact" ${claiming ? 'hidden' : ''}><p class="mini-label">O ELIGE UN CANAL DIRECTO</p><div id="quick-channels" class="channel-list">${linkMarkup(publicContactLinks()) || '<span class="help">Los canales aparecerán cuando se publique el perfil.</span>'}</div></div>
         </div><span class="scene-counter">MUEVE TU CURSOR · LA CONEXIÓN RESPONDE</span>
       </section>
       <section id="match-scene" class="scene scene-match" aria-labelledby="match-title" hidden>
@@ -189,8 +197,11 @@ function render() {
       <p id="profile-status" role="status"></p><button id="signout" class="text-button" type="button" ${user ? '' : 'hidden'}>Salir de Google</button>
     </form></dialog>
     <dialog id="quick-match" aria-label="Tu señal para encontrar coincidencias"><form id="quick-match-form"><div class="dialog-head"><span class="eyebrow">TU SEÑAL</span><button id="quick-close" type="button" aria-label="Cerrar">×</button></div><h2>¿Qué te mueve?</h2><p class="muted">Tu señal rápida no se guarda en Firestore ni se comparte con la otra persona. Si eliges continuar, los datos que escribas y los repos públicos consultados se usan para pedir preguntas a Gemini; el usuario de GitHub se consulta en GitHub.</p>${input('quick-name','Tu nombre','','Tu nombre')}<label class="editor-field"><span>Intereses · separados por comas</span><textarea id="quick-interests" maxlength="240" placeholder="IA, música, startups…"></textarea></label>${input('quick-offer','Puedo compartir (opcional)','','Una idea, proyecto o experiencia')}${input('quick-seek','Quiero aprender (opcional)','','Una pregunta que me mueve')}${input('quick-github','GitHub público (opcional)','','usuario')}<div class="editor-actions"><button type="submit" class="primary">Encontrar coincidencias</button></div></form></dialog>
-    <dialog id="graph-dialog" aria-label="Mi constelación"><div class="dialog-head"><span class="eyebrow">MIS CONEXIONES CONFIRMADAS</span><button id="graph-close" type="button" aria-label="Cerrar">×</button></div><h2>Mi constelación.</h2><p class="muted">Cada línea representa un encuentro que las dos personas confirmaron. Las solicitudes pendientes solo las ven sus participantes.</p><p class="graph-howto">Para confirmar: ambas personas publican su perfil con Google. Una abre el enlace NFC de la otra, entra en «¿Qué tenemos en común?» y pulsa «Proponer encuentro». La persona que recibió la propuesta abre «Mi constelación» y pulsa «Confirmar encuentro». La señal rápida sin cuenta solo sirve para conversar.</p><div id="graph-content" role="status"></div></dialog>`;
+    <dialog id="graph-dialog" aria-label="Mi constelación"><div class="dialog-head"><span class="eyebrow">MIS CONEXIONES CONFIRMADAS</span><button id="graph-close" type="button" aria-label="Cerrar">×</button></div><h2>Mi constelación.</h2><p class="muted">Cada línea representa un encuentro que las dos personas confirmaron. Las solicitudes pendientes solo las ven sus participantes.</p><p class="graph-howto">Para confirmar: ambas personas publican su perfil con Google. Una abre el enlace NFC de la otra, entra en «¿Qué tenemos en común?» y pulsa «Proponer encuentro». La persona que recibió la propuesta abre «Mi constelación» y pulsa «Confirmar encuentro». La señal rápida sin cuenta solo sirve para conversar.</p><div id="graph-content" role="status"></div></dialog>
+    <dialog id="claim-dialog" aria-label="Activar etiqueta NFC"><div class="dialog-head"><span class="eyebrow">ESTA SEÑAL TE ESPERA</span><button id="claim-close" type="button" aria-label="Cerrar">×</button></div><h2>Activa tu NFC.</h2><p class="muted">El código viene en la tarjeta entregada junto a esta etiqueta. La URL grabada en el chip no lo contiene.</p><label class="editor-field"><span>Código de activación</span><input id="claim-code" value="${esc(claimCode)}" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Código de la tarjeta"></label><label class="editor-field"><span>Perfil al que quieres vincularla</span><select id="claim-profile" disabled><option>Entra con Google para ver tus perfiles</option></select></label><p id="claim-status" role="status">${user ? 'Comprobando tu perfil…' : 'Entra con Google y publica tu perfil para vincular la etiqueta.'}</p><div class="editor-actions"><button id="claim-signin" class="secondary" type="button" ${user ? 'hidden' : ''}>Entrar con Google</button><button id="claim-create-profile" class="secondary" type="button">Crear mi perfil</button><button id="claim-activate" class="primary" type="button" disabled>Vincular a mi perfil</button></div></dialog>
+    <dialog id="station-dialog" aria-label="Preparar etiquetas NFC"><div class="dialog-head"><span class="eyebrow">ESTACIÓN NFC / DEVFEST</span><button id="station-close" type="button" aria-label="Cerrar">×</button></div><h2>Prepara las señales.</h2><p class="muted">Crea identificadores para etiquetas vacías. Graba cada URL pública en su NFC y entrega su tarjeta de activación por separado. El QR de la tarjeta contiene el código secreto.</p><label class="editor-field"><span>Etiquetas por preparar (1–40)</span><input id="station-count" type="number" min="1" max="40" value="40"></label><div class="editor-actions"><button id="station-prepare" class="primary" type="button">Crear etiquetas</button><button id="station-print" class="secondary" type="button">Imprimir tarjetas de activación</button></div><p id="station-status" role="status"></p><div id="station-list" class="station-list"></div></dialog>`;
   bind();
+  if (claimId) { $('#claim-dialog').showModal(); refreshClaimStatus(); }
   showScene(scene, false);
   setQuestion(question, false);
   if (message) refreshChannels();
@@ -234,6 +245,7 @@ async function withTransition(label, action, beat = 'hop') {
   finally { transition.classList.remove('show'); transition.setAttribute('aria-hidden','true'); document.body.classList.remove('connecting'); switching = false; setStoryBeat(scene === 'ending' ? 'ending' : 'profile', .3); syncMotion(); }
 }
 function bind() {
+  if ($('#slug') && slug && user?.uid === profile.ownerUid) $('#slug').readOnly = true;
   const openEditor = () => { document.querySelector('[data-editor-page="0"]').hidden = false; document.querySelector('[data-editor-page="1"]').hidden = true; $('#editor').showModal(); };
   $('#home').onclick = e => { e.preventDefault(); withTransition('VOLVIENDO AL INICIO', () => showScene('profile'), 'return'); };
   $('#discover').onclick = discover;
@@ -247,10 +259,32 @@ function bind() {
   $('#graph-content').onclick = e => { const id = e.target.closest('[data-confirm]')?.dataset.confirm; if (id) confirmEncounter(id); };
   $('#edit').onclick = openEditor;
   $('#create-inline')?.addEventListener('click', openEditor);
+  $('#reopen-claim')?.addEventListener('click', () => { $('#claim-dialog').showModal(); refreshClaimStatus(); });
   $('#copy-nfc')?.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText($('#nfc-url').value); toast('Enlace NFC copiado. Grábalo como URL en tu tag.'); }
     catch { $('#nfc-url').select(); toast('Selecciona y copia el enlace manualmente.'); }
   });
+  $('#open-station')?.addEventListener('click', openStation);
+  $('#station-close').onclick = () => $('#station-dialog').close();
+  $('#station-prepare').onclick = provisionTags;
+  $('#station-print').onclick = () => window.print();
+  $('#station-list').onclick = async event => {
+    const copy = event.target.closest('[data-copy-url]');
+    if (copy) {
+      try { await navigator.clipboard.writeText(copy.dataset.copyUrl); toast('Enlace copiado.'); }
+      catch { toast('No pude copiar el enlace. Selecciónalo manualmente.'); }
+    }
+    const write = event.target.closest('[data-write-id]');
+    if (write) writePreparedTag(write);
+  };
+  $('#claim-close').onclick = () => $('#claim-dialog').close();
+  $('#claim-code').oninput = () => { claimCode = $('#claim-code').value.trim().toLowerCase(); };
+  $('#claim-signin').onclick = async () => {
+    try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+    catch (error) { $('#claim-status').textContent = `No se pudo iniciar sesión (${error.code || 'reintenta'}).`; }
+  };
+  $('#claim-create-profile').onclick = () => { $('#claim-dialog').close(); $('#edit').click(); };
+  $('#claim-activate').onclick = activateTag;
   $('#write-nfc')?.addEventListener('click', async () => {
     const button = $('#write-nfc'), help = $('#nfc-help');
     button.disabled = true; help.textContent = 'Acerca tu etiqueta NFC a la parte trasera del teléfono y acepta el permiso del navegador…';
@@ -296,9 +330,26 @@ function bind() {
   $('#restart').onclick = () => withTransition('UNA NUEVA HISTORIA', () => { showScene('profile'); }, 'return');
 }
 async function loadProfile() {
-  if (!slug || !db) { profileLoaded = true; return; }
+  if (!db) { profileLoaded = true; return; }
   let error = '';
   try {
+    if (tagId) {
+      if (!/^[a-f0-9]{16}$/.test(tagId)) throw new Error('invalid-tag');
+      const tag = await tagRecord(db, tagId);
+      if (!tag) { error = 'Esta etiqueta aún no fue preparada.'; claimId = tagId; }
+      else if (tag.state === 'claimed' && tag.profileSlug) {
+        slug = tag.profileSlug;
+        history.replaceState(null, '', `/?p=${encodeURIComponent(slug)}`);
+      } else { claimId = tagId; }
+      tagId = '';
+    }
+    if (!slug) {
+      if (claimId) profile = { ...example, name: '', role: '', intro: '', interests: '', offer: '', seek: '', whatsapp: '', email: '', instagram: '', linkedin: '', x: '', github: '' };
+      render(); profileLoaded = true;
+      if (error) toast(error);
+      if (performance.now() > (reducedMotion.matches ? 250 : 2650)) endBoot();
+      return;
+    }
     const snapshot = await getDoc(doc(db, 'profiles', slug));
     if (snapshot.exists()) profile = snapshot.data();
     else { profile = example; error = 'Ese perfil aún no está publicado.'; }
@@ -401,6 +452,90 @@ async function getOwnProfile() {
   const own = matches.docs[0];
   mySlug = own.id; myProfile = own.data();
   return myProfile;
+}
+
+async function refreshClaimStatus() {
+  const status = $('#claim-status');
+  if (!status || !claimId) return;
+  if (!configured || !db) return status.textContent = 'La activación necesita la versión publicada con Firebase.';
+  if (!/^[a-f0-9]{16}$/.test(claimId)) return status.textContent = 'Identificador de etiqueta inválido.';
+  try {
+    const tag = await tagRecord(db, claimId);
+    if (!tag) return status.textContent = 'Esta etiqueta aún no fue preparada.';
+    if (tag.state === 'claimed') return status.textContent = 'Esta etiqueta ya está vinculada a un perfil.';
+    if (!user) return status.textContent = 'Entra con Google y crea tu perfil antes de vincular la etiqueta.';
+    const profiles = await getDocs(query(collection(db, 'profiles'), where('ownerUid', '==', user.uid)));
+    const select = $('#claim-profile');
+    select.innerHTML = profiles.docs.map(item => `<option value="${esc(item.id)}">${esc(item.data().name)} · ${esc(item.id)}</option>`).join('') || '<option value="">Primero publica tu perfil</option>';
+    select.disabled = profiles.empty;
+    status.textContent = profiles.empty ? 'Publica tu perfil primero y vuelve aquí; el código de esta tarjeta seguirá disponible.' : `Elige tu perfil y comprueba que la tarjeta y el NFC tengan el mismo identificador: ${claimId}.`;
+    $('#claim-activate').disabled = profiles.empty;
+  } catch (error) { status.textContent = `No pude consultar la etiqueta (${error.code || 'reintenta'}).`; }
+}
+
+async function activateTag() {
+  const status = $('#claim-status'), button = $('#claim-activate');
+  claimCode = $('#claim-code').value.trim().toLowerCase();
+  if (!user || !/^[a-f0-9]{16}$/.test(claimId) || !/^[a-f0-9]{32}$/.test(claimCode)) return status.textContent = 'Comprueba el identificador y escribe el código de 32 caracteres de la tarjeta.';
+  button.disabled = true; status.textContent = 'Vinculando tu perfil…';
+  try {
+    const selectedSlug = $('#claim-profile').value;
+    if (!selectedSlug) return status.textContent = 'Primero publica tu perfil desde «Crear mi perfil».';
+    await claimTag(db, claimId, claimCode, user.uid, selectedSlug);
+    location.assign(`/?p=${encodeURIComponent(selectedSlug)}`);
+  } catch (error) {
+    status.textContent = `No se pudo vincular. Revisa el código, comprueba que la etiqueta siga disponible y reintenta (${error.code || 'error'}).`;
+  } finally { button.disabled = false; }
+}
+
+async function openStation() {
+  if (!user || !db) return toast('Entra con Google para preparar etiquetas.');
+  $('#station-dialog').showModal();
+  await refreshStation();
+}
+
+async function refreshStation() {
+  const target = $('#station-list');
+  target.textContent = 'Cargando etiquetas preparadas…';
+  try {
+    const records = await issuedTags(db, user.uid);
+    records.sort((a, b) => a.id.localeCompare(b.id));
+    const cards = await Promise.all(records.map(async item => {
+      const url = tagURL(item.id), activation = activationURL(item.id, item.code);
+      const qr = item.code ? await activationQR(activation) : '';
+      return `<article class="station-card"><h3>Etiqueta ${esc(item.id)}</h3><p class="station-state">${item.state === 'claimed' ? 'Vinculada' : 'Lista para entregar'}</p><label class="editor-field"><span>Solo esta URL se graba en el NFC</span><input readonly value="${esc(url)}"></label><div class="editor-actions"><button class="secondary" type="button" data-copy-url="${esc(url)}">Copiar URL NFC</button>${'NDEFReader' in window && window.isSecureContext ? `<button class="secondary" type="button" data-write-id="${esc(item.id)}">Grabar etiqueta</button>` : ''}</div><div class="activation-card"><p>TARJETA DE ACTIVACIÓN · ${esc(item.id)}</p>${qr ? `<img src="${qr}" alt="QR de activación de la etiqueta ${esc(item.id)}">` : ''}<p>Escanea este QR con tu iPhone, inicia sesión y vincula tu perfil.</p><p>Código: <strong>${esc(item.code)}</strong></p><small>Entrega esta tarjeta solo con su etiqueta. No pegues el QR sobre el NFC.</small></div></article>`;
+    }));
+    target.innerHTML = cards.join('') || '<p>Aún no hay etiquetas preparadas en esta cuenta.</p>';
+    $('#station-status').textContent = `${records.length} etiqueta${records.length === 1 ? '' : 's'} preparada${records.length === 1 ? '' : 's'} en esta cuenta.`;
+  } catch (error) { target.textContent = `No pude cargar el lote (${error.code || 'reintenta'}).`; }
+}
+
+async function provisionTags() {
+  const count = Number($('#station-count').value), button = $('#station-prepare'), status = $('#station-status');
+  if (!Number.isInteger(count) || count < 1 || count > 40) return status.textContent = 'Elige entre 1 y 40 etiquetas.';
+  button.disabled = true;
+  let created = 0;
+  try {
+    for (; created < count; created++) {
+      await prepareTag(db, user.uid);
+      status.textContent = `Preparadas ${created + 1} de ${count}…`;
+    }
+    await refreshStation();
+    status.textContent = `${created} etiquetas nuevas. Imprime las tarjetas antes de entregar los NFC.`;
+  } catch (error) {
+    await refreshStation();
+    status.textContent = `Se crearon ${created} de ${count}. Revisa la lista antes de volver a intentar (${error.code || 'error'}).`;
+  } finally { button.disabled = false; }
+}
+
+async function writePreparedTag(button) {
+  const status = $('#station-status');
+  button.disabled = true; status.textContent = `Acerca al Android la etiqueta ${button.dataset.writeId}…`;
+  try {
+    await new NDEFReader().write({ records: [{ recordType: 'url', data: tagURL(button.dataset.writeId) }] });
+    status.textContent = `Etiqueta ${button.dataset.writeId} grabada. Pruébala antes de entregar su tarjeta.`;
+  } catch (error) { status.textContent = `No se pudo grabar (${error.name || 'error'}). La URL sigue disponible para copiar.`; }
+  finally { button.disabled = false; }
 }
 
 async function discover() {

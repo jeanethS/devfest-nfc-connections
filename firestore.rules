@@ -42,6 +42,41 @@ service cloud.firestore {
         && request.resource.data.confirmedAt == request.time;
       allow delete: if request.auth != null && request.auth.uid in resource.data.participants;
     }
+    match /nfcTags/{tagId} {
+      allow get: if true;
+      allow list: if request.auth != null && resource.data.issuerUid == request.auth.uid;
+      allow create: if isStationStaff()
+        && tagId.matches('^[a-f0-9]{16}$')
+        && request.resource.data.keys().hasOnly(['issuerUid', 'state', 'ownerUid', 'profileSlug', 'createdAt'])
+        && request.resource.data.issuerUid == request.auth.uid
+        && request.resource.data.state == 'ready'
+        && request.resource.data.ownerUid == ''
+        && request.resource.data.profileSlug == ''
+        && request.resource.data.createdAt == request.time
+        && getAfter(/databases/$(database)/documents/nfcCodes/$(tagId)).data.issuerUid == request.auth.uid;
+      allow update: if request.auth != null
+        && resource.data.state == 'ready'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'ownerUid', 'profileSlug', 'claimProof', 'claimedAt'])
+        && request.resource.data.state == 'claimed'
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.profileSlug is string
+        && request.resource.data.profileSlug.size() >= 3
+        && request.resource.data.claimProof == get(/databases/$(database)/documents/nfcCodes/$(tagId)).data.code
+        && request.resource.data.claimedAt == request.time
+        && get(/databases/$(database)/documents/profiles/$(request.resource.data.profileSlug)).data.ownerUid == request.auth.uid;
+    }
+    match /nfcCodes/{tagId} {
+      allow get: if request.auth != null && resource.data.issuerUid == request.auth.uid;
+      allow list: if false;
+      allow create: if isStationStaff()
+        && tagId.matches('^[a-f0-9]{16}$')
+        && request.resource.data.keys().hasOnly(['issuerUid', 'code', 'createdAt'])
+        && request.resource.data.issuerUid == request.auth.uid
+        && request.resource.data.code is string
+        && request.resource.data.code.matches('^[a-f0-9]{32}$')
+        && request.resource.data.createdAt == request.time
+        && getAfter(/databases/$(database)/documents/nfcTags/$(tagId)).data.issuerUid == request.auth.uid;
+    }
     function validProfile() {
       let d = request.resource.data;
       return d.name is string && d.name.size() >= 1 && d.name.size() <= 80
@@ -57,6 +92,10 @@ service cloud.firestore {
         && d.instagram is string && d.instagram.size() <= 50
         && d.linkedin is string && d.linkedin.size() <= 100
         && d.x is string && d.x.size() <= 50;
+    }
+    function isStationStaff() {
+      return request.auth != null
+        && request.auth.token.email in ['infra@miprimerachamba.ai', 'jeaneth.hernandez.r@gmail.com'];
     }
   }
 }
