@@ -34,8 +34,8 @@ function refresh() {
   host.classList.toggle('still', reduced.matches);
   const active = (inBoot || inTransition || inEditor || inOnboarding || inEnding || inMatch || !profile.hidden) && !document.hidden && !reduced.matches;
   if (active && !loading) {
-    loading = import('./cosmic-scene.js').then(({ createScene }) => {
-      controller = createScene(host);
+    loading = import('./cosmic-scene.js').then(async ({ createScene }) => {
+      controller = await createScene(host);
       controller.setBeat(beat);
       refresh();
     }).catch(() => host.classList.remove('rendered'));

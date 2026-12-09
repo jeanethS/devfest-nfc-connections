@@ -9,7 +9,8 @@ import { evidence, generatePlan, publicRepositories } from './agent.js';
 // Explicitly target the project that issued ID/App Check tokens and owns Firestore.
 const firebaseProjectId = process.env.FIREBASE_PROJECT_ID;
 if (!firebaseProjectId) throw new Error('FIREBASE_PROJECT_ID is required');
-initializeApp({ credential: applicationDefault(), projectId: firebaseProjectId });
+const credential = applicationDefault();
+initializeApp({ credential, projectId: firebaseProjectId });
 const db = getFirestore();
 const allowedOrigin = process.env.ALLOWED_ORIGIN || 'https://devfest-nfc-jeaneth-2026-1207.web.app';
 const requestsByUser = new Map();
@@ -41,7 +42,7 @@ createServer(async (req, res) => {
     if (!myDoc.exists || !theirDoc.exists || myDoc.get('ownerUid') !== identity.uid || theirDoc.get('ownerUid') === identity.uid) return send(res, 403, { error: 'Publica tu perfil y abre el de otra persona' });
     const mine = myDoc.data(), theirs = theirDoc.data();
     const details = evidence(mine, theirs);
-    const plan = await generatePlan({ mine, theirs, memory, details, key: process.env.GEMINI_API_KEY, allowGithub: includeGithub, lookupGithub: publicRepositories });
+    const plan = await generatePlan({ mine, theirs, memory, details, cloudProject: process.env.GOOGLE_CLOUD_PROJECT, accessToken: async () => (await credential.getAccessToken()).access_token, key: process.env.GEMINI_API_KEY, allowGithub: includeGithub, lookupGithub: publicRepositories });
     send(res, 200, { ...plan, evidence: { shared: details.shared, bridge: details.bridge, githubUsed: details.repositories.length > 0 } });
   } catch (error) { send(res, error.code?.startsWith('auth/') ? 401 : 500, { error: 'No pudimos preparar el seguimiento. Puedes escribirlo tú.' }); }
 }).listen(Number(process.env.PORT || 8080), '0.0.0.0');

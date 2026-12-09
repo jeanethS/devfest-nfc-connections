@@ -1,6 +1,6 @@
 # Agente de continuidad · Cloud Run
 
-Servicio opcional para preparar un seguimiento con una persona que ya publicó su perfil y abrió el perfil de otra. **Código listo; el servicio no está desplegado en el proyecto DevFest.** La app muestra el botón solo cuando se configura `VITE_AGENT_API_URL` y se vuelve a compilar/desplegar Hosting.
+Servicio para preparar un seguimiento con una persona que ya publicó su perfil y abrió el perfil de otra. Cloud Run está desplegado en `gdp-event-vx6lce` en `us-central1` como `devfest-connection-agent`. Su URL base es `https://devfest-connection-agent-434232547107.us-central1.run.app`. La app muestra el botón cuando se configura `VITE_AGENT_API_URL` y se vuelve a compilar/desplegar Hosting.
 
 ## Qué hace
 
@@ -21,16 +21,16 @@ cd agent-service
 npm test
 ```
 
-Para arrancar el servidor hace falta `npm install`, credenciales de aplicación con permiso de lectura a Firestore y `GEMINI_API_KEY`; no publiques esa clave ni la pongas en Vite.
+Para arrancar el servidor hace falta `npm install`, credenciales de aplicación con permiso de lectura a Firestore y a Gemini platform en `GOOGLE_CLOUD_PROJECT`. `GEMINI_API_KEY` queda como alternativa local si no se configura el proyecto Cloud; no publiques esa clave ni la pongas en Vite.
 
-## Despliegue entre dos proyectos (pendiente de credenciales)
+## Despliegue entre dos proyectos
 
 - **Web, Google Auth, App Check y Firestore:** `devfest-nfc-jeaneth-2026-1207`.
-- **Cloud Run y sus recursos de ejecución:** `gdp-event-vx6lce`, sujeto a comprobar acceso, facturación y condiciones de sus créditos. No cambies el proyecto de Firebase de la web.
-- La cuenta que despliegue debe tener acceso a ambos proyectos. Crea `agent-runtime@gdp-event-vx6lce.iam.gserviceaccount.com` en el proyecto Cloud Run. Dale `roles/datastore.user` **en el proyecto Firebase** para leer los perfiles; el Admin SDK usa `FIREBASE_PROJECT_ID=devfest-nfc-jeaneth-2026-1207` para validar tokens y consultar ese Firestore. Verifica las políticas IAM de ambas organizaciones.
-- El código actual llama a la **Gemini Developer API con una clave** guardada en Secret Manager. Esa llamada se factura conforme al proyecto propietario de la clave y las condiciones de la API, no automáticamente al proyecto donde corre Cloud Run. Para aplicar créditos a Gemini hay que verificar el tipo de promoción y, si corresponde, migrar a Gemini en Google Cloud con identidad de servicio. No supongas que esos créditos cubren el modelo.
+- **Cloud Run y sus recursos de ejecución:** `gdp-event-vx6lce`; facturación habilitada. Verifica las condiciones de sus créditos promocionales. No cambies el proyecto de Firebase de la web.
+- La cuenta de servicio `agent-runtime@gdp-event-vx6lce.iam.gserviceaccount.com` necesita `roles/datastore.viewer` **en el proyecto Firebase** para leer perfiles y `roles/aiplatform.user` en el proyecto Cloud Run para invocar Gemini. El Admin SDK usa `FIREBASE_PROJECT_ID=devfest-nfc-jeaneth-2026-1207` para validar tokens y consultar ese Firestore.
+- El modelo se invoca por Gemini platform con la identidad del servicio, sin API key. Las llamadas se facturan al proyecto Cloud Run según su plan; verifica las condiciones específicas de los créditos promocionales. No se supone cobertura de créditos por el mero hecho de desplegar.
 
-Una vez autenticada la cuenta autorizada y verificado el proyecto, prepara una cuenta de servicio con permisos mínimos, el secreto `devfest-gemini-key` en Secret Manager de `gdp-event-vx6lce` y acceso `roles/secretmanager.secretAccessor` a ese secreto. Despliega en la región comprobada:
+Despliega en la región comprobada:
 
 ```bash
 gcloud run deploy devfest-connection-agent \
@@ -40,12 +40,11 @@ gcloud run deploy devfest-connection-agent \
   --service-account agent-runtime@gdp-event-vx6lce.iam.gserviceaccount.com \
   --allow-unauthenticated \
   --min-instances 0 --max-instances 2 --cpu 1 --memory 512Mi \
-  --set-env-vars ALLOWED_ORIGIN=https://devfest-nfc-jeaneth-2026-1207.web.app,FIREBASE_PROJECT_ID=devfest-nfc-jeaneth-2026-1207,REQUIRE_APPCHECK=true \
-  --set-secrets GEMINI_API_KEY=devfest-gemini-key:latest
+  --set-env-vars ALLOWED_ORIGIN=https://devfest-nfc-jeaneth-2026-1207.web.app,FIREBASE_PROJECT_ID=devfest-nfc-jeaneth-2026-1207,GOOGLE_CLOUD_PROJECT=gdp-event-vx6lce,REQUIRE_APPCHECK=true
 ```
 
-En el `.env` **de la web**, define `VITE_AGENT_API_URL` con la URL base de Cloud Run (sin `/api/agent/plan`). Compila y despliega Hosting. Prueba con dos perfiles de cuentas distintas y una nota inventada. Verifica rechazo de otra cuenta, rechazo sin App Check y fallback sin Gemini. No actives el botón antes de esta prueba.
+En el `.env` **de la web**, define `VITE_AGENT_API_URL` con la URL base de Cloud Run (sin `/api/agent/plan`). Compila y despliega Hosting. Prueba con dos perfiles de cuentas distintas y una nota inventada. Se verificaron `/health` (200), una solicitud sin sesión (401) y una llamada directa al modelo en el proyecto (200). Aún falta la prueba de extremo a extremo con dos cuentas y App Check.
 
 Para un evento de 40–80 conversaciones y dos llamadas de ~1,500 tokens de entrada + 300 de salida por conversación, Cloud Run con escala a cero probablemente estará dentro de su nivel gratuito. Gemini 3.5 Flash-Lite en tier de pago cobra USD $0.30/M tokens de entrada y $2.50/M de salida a fecha de este documento: ~USD $0.10–$0.20 en ese ejemplo, sin contar otras funciones Gemini (preguntas, audio) ni uso adicional. Un job diario de Cloud Scheduler entra en los primeros tres jobs gratuitos de la cuenta de facturación, pero **este servicio todavía no implementa recordatorios automáticos**. Revisa tarifas, cuota y estado de facturación antes del taller.
 
-Fuentes: [Cloud Run pricing](https://cloud.google.com/run/pricing), [Firebase AI Logic pricing](https://firebase.google.com/docs/ai-logic/pricing), [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing), [Cloud Scheduler pricing](https://cloud.google.com/scheduler/pricing).
+Fuentes: [Cloud Run pricing](https://cloud.google.com/run/pricing), [Gemini platform pricing](https://cloud.google.com/vertex-ai/generative-ai/pricing), [Cloud Scheduler pricing](https://cloud.google.com/scheduler/pricing).

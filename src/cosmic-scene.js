@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { createHands } from './cosmic-hand.js';
 
 const tau = Math.PI * 2;
 const point = (x, y, z = 0) => new T.Vector3(x, y, z);
@@ -161,122 +162,6 @@ function blackHole(clock,energy){
   return group;
 }
 
-// Elliptical cross-sections give the palm, wrist and articulated digits a shared surface language.
-function taperedSurface(stations, widthAxis) {
-  const centerline=new T.CatmullRomCurve3(stations.map(([x,y,z])=>point(x,y,z)));
-  const pos=[],uv=[],idx=[];
-  // Denser sections keep the fingers round even when the hand fills a phone screen.
-  // About seven times as many surface vertices as the first hand mesh.
-  const rings=(stations.length-1)*14, sides=40;
-  function radius(k,f,axis){
-    const p0=stations[Math.max(0,k-1)][axis],p1=stations[k][axis];
-    const p2=stations[k+1][axis],p3=stations[Math.min(stations.length-1,k+2)][axis];
-    const f2=f*f,f3=f2*f;
-    return Math.max(.005,.5*(2*p1+(-p0+p2)*f+(2*p0-5*p1+4*p2-p3)*f2+(-p0+3*p1-3*p2+p3)*f3));
-  }
-  function sample(u,a){
-    const center=centerline.getPoint(u);
-    const tangent=centerline.getTangent(u);
-    const normal=widthAxis.clone().addScaledVector(tangent,-widthAxis.dot(tangent)).normalize();
-    const depth=tangent.clone().cross(normal).normalize();
-    const k=Math.min(stations.length-2,Math.floor(u*(stations.length-1))), f=u*(stations.length-1)-k;
-    const w=radius(k,f,3),h=radius(k,f,4);
-    return center.addScaledVector(normal,w*Math.cos(a)).addScaledVector(depth,h*Math.sin(a));
-  }
-  for(let j=0;j<=rings;j++){
-    const u=j/rings;
-    for(let i=0;i<=sides;i++){
-      const a=i/sides*tau;
-      const v=sample(u,a);
-      pos.push(v.x,v.y,v.z);uv.push(u,i/sides);
-      if(i&&j){const n=j*(sides+1)+i;idx.push(n-sides-2,n-1,n,n-sides-2,n,n-sides-1);}
-    }
-  }
-  const geo=new T.BufferGeometry();
-  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
-  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  geo.setIndex(idx);geo.computeVertexNormals();geo.userData.sample=sample;return geo;
-}
-
-function hand(side,clock){
-  const rig=new T.Group(), tint=new T.Color(side<0?0xba90ff:0xf38acb);
-  const skin=new T.ShaderMaterial({
-    uniforms:{tint:{value:tint},time:clock},side:T.DoubleSide,transparent:true,depthWrite:false,
-    vertexShader:`varying vec3 localPoint,n,v;void main(){localPoint=position;vec4 mv=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;v=-mv.xyz;gl_Position=projectionMatrix*mv;}`,
-    fragmentShader:`varying vec3 localPoint,n,v;uniform vec3 tint;uniform float time;${noise}
-    void main(){
-      vec3 normal=normalize(n), eye=normalize(v);
-      float facing=abs(dot(normal,eye));
-      float rim=pow(1.-facing,1.7);
-      float fine=noise2(localPoint.xy*185.+localPoint.z*39.);
-      float cloud=noise2(localPoint.xy*9.+vec2(time*.07,-time*.035));
-      float threads=pow(.5+.5*sin(localPoint.y*175.+localPoint.x*29.+cloud*6.),13.);
-      float pearl=smoothstep(.986,1.,hash(floor(localPoint.xy*245.)))*(.25+.5*fine);
-      vec3 lilac=mix(tint,vec3(.68,.77,1.),.29+.29*cloud);
-      vec3 aurora=mix(vec3(.67,.30,.83),vec3(.39,.73,.98),smoothstep(.23,.75,cloud));
-      vec3 color=lilac*(.26+.25*fine)+aurora*(.16+.15*cloud)+vec3(.66,.84,1.)*threads*.27;
-      color+=vec3(.93,.69,1.)*rim*(.48+.31*cloud);
-      color+=vec3(.75,.92,1.)*pearl*.43;
-      float alpha=.24+.16*cloud+.39*rim+.07*threads;
-      gl_FragColor=vec4(color,min(alpha,.83));}`
-  });
-  const palm=[
-    [-.79,-.13,-.03,.19,.12],[-.46,-.07,0,.165,.105],[-.24,-.035,0,.22,.13],
-    [.02,0,0,.28,.14],[.20,.017,0,.263,.12],[.33,.027,0,.205,.085],[.36,.03,0,.035,.035]
-  ];
-  const digits=[
-    [[.20,.20,.01,.083,.074],[.45,.26,.035,.078,.069],[.69,.33,.07,.065,.056],[.92,.39,.09,.046,.046],[1.00,.40,.09,.008,.009]],
-    [[.27,.084,.012,.082,.080],[.51,.11,.05,.075,.072],[.65,.045,.12,.067,.059],[.72,-.03,.14,.044,.043],[.735,-.07,.13,.012,.012]],
-    [[.28,-.046,.008,.075,.069],[.47,-.053,.07,.069,.064],[.57,-.13,.16,.057,.052],[.57,-.23,.17,.037,.039],[.55,-.25,.15,.012,.012]],
-    [[.23,-.155,0,.065,.062],[.38,-.17,.06,.055,.053],[.44,-.25,.12,.045,.041],[.41,-.32,.13,.031,.034],[.385,-.33,.115,.009,.009]],
-    [[-.13,.13,.06,.11,.105],[.05,.28,.11,.093,.091],[.21,.38,.16,.077,.07],[.34,.405,.22,.061,.056],[.40,.38,.24,.015,.017]]
-  ];
-  const strands=[],strandColors=[],motes=[];
-  for(const [sectionIndex,section] of [palm,...digits].entries()){
-    const geometry=taperedSurface(section,point(0,1,0));
-    rig.add(new T.Mesh(geometry,skin));
-    const sample=geometry.userData.sample, count=sectionIndex?16:34;
-    for(let i=0;i<count;i++){
-      const angle=.11*Math.PI+.78*Math.PI*(i+.5)/count;
-      const phase=seed(i+sectionIndex*79)*tau;
-      const glow=new T.Color().setRGB(.65+.24*seed(i+14),.45+.40*seed(i+41),.91);
-      for(let j=0;j<29;j++){
-        for(const step of [j,j+1]){
-          const u=.018+step/29*.95;
-          const a=angle+.055*Math.sin(u*8.+phase);
-          const v=sample(u,a);v.z+=.0025;
-          strands.push(v.x,v.y,v.z);
-          const light=.58+.40*Math.sin(u*Math.PI)+.17*Math.sin(u*18.+phase+clock.value);
-          strandColors.push(glow.r*light,glow.g*light,glow.b*light);
-        }
-      }
-    }
-    const total=sectionIndex?210:540;
-    for(let i=0;i<total;i++){
-      const u=.03+.94*seed(i*3+sectionIndex*991);
-      const a=tau*seed(i*7+sectionIndex*223);
-      const v=sample(u,a);v.z+=.003;
-      motes.push(v.x,v.y,v.z);
-    }
-  }
-  const fiberGeo=new T.BufferGeometry();
-  fiberGeo.setAttribute('position',new T.Float32BufferAttribute(strands,3));
-  fiberGeo.setAttribute('color',new T.Float32BufferAttribute(strandColors,3));
-  rig.add(new T.LineSegments(fiberGeo,new T.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.62,depthWrite:false,blending:T.AdditiveBlending})));
-  const moteGeo=new T.BufferGeometry();moteGeo.setAttribute('position',new T.Float32BufferAttribute(motes,3));
-  rig.add(new T.Points(moteGeo,new T.ShaderMaterial({
-    uniforms:{time:clock},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    vertexShader:`uniform float time;varying float sparkle;void main(){sparkle=.5+.5*sin(time*1.6+position.x*47.+position.y*83.);vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=1.1+2.0*sparkle;}`,
-    fragmentShader:`varying float sparkle;void main(){float d=length(gl_PointCoord-.5)*2.;float a=(1.-smoothstep(.18,1.,d))*(.18+.57*sparkle);gl_FragColor=vec4(.78,.81,1.,a);}`
-  })));
-  const spark=new T.MeshBasicMaterial({color:side<0?0xb4faff:0xffc4ec,transparent:true,opacity:.62,depthWrite:false});
-  ellipsoid(rig,point(.965,.399,.095),point(.044,.029,.035),spark);
-  rig.scale.x=-side;
-  rig.rotation.z=side<0?.12:-.23;
-  rig.rotation.x=side<0?-.40:.26;
-  return rig;
-}
-
 function dustField(clock,energy){
   const vertices=[],props=[];
   for(let i=0;i<440;i++){
@@ -318,7 +203,7 @@ function signalGlyphs(){
   return new T.LineSegments(g,new T.LineBasicMaterial({color:0xb695ef,transparent:true,opacity:.34}));
 }
 
-export function createScene(host){
+export async function createScene(host){
   const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'low-power'});
   renderer.setClearColor(0x000000,0);
   renderer.outputColorSpace=T.SRGBColorSpace;
@@ -326,7 +211,7 @@ export function createScene(host){
   const time={value:0}, energy={value:0};
   const insect=butterfly(time), portal=blackHole(time,energy);
   insect.group.scale.setScalar(.91);
-  const hands=[hand(-1,time),hand(1,time)];
+  const hands=await createHands(time);
   const dust=dustField(time,energy);
   scene.add(insect.group,portal,...hands,dust,signalGlyphs(),new T.HemisphereLight(0xffddff,0x5c3467,1.55));
   const key=new T.DirectionalLight(0xffdcff,3);key.position.set(-2,4,5);scene.add(key);
@@ -397,15 +282,19 @@ export function createScene(host){
     insect.group.rotation.set(-.16+.05*Math.sin(t),-.38+.12*Math.sin(t*.57)+aim.x*.11,-.23+.046*Math.sin(t*.70));
     for(let i=0;i<2;i++){
       const side=i?1:-1;
-      hands[i].position.set(side*(1.78-handReach-e*.14),-.70+(i?.09:-.06)+.034*Math.sin(.9*t+i),.53);
-      hands[i].rotation.y=side*.12+aim.x*.05;
+      const hand=hands[i];
+      hand.position.set(side*(1.63-handReach*.75-e*.10),-.71+(i?.07:-.05)+.034*Math.sin(.9*t+i),.49);
+      hand.rotation.set(-.10+.025*Math.sin(t*.65+i),side*.34+aim.x*.10,
+        side*(.82+.11*handReach)+(i?.065:0)+.025*Math.sin(t*.56+i));
+      hand.scale.setScalar(.91);
     }
     if(singleHand){
-      hands[0].position.set(-.75+.24*Math.sin(t*.75)+(beat==='identity'?.55*passage:0),-.28+.11*Math.sin(t*.9),.85);
-      hands[0].rotation.y=-.18+.18*Math.sin(t*.55)+(beat==='identity'?.5*passage:0);
-      hands[0].rotation.z=.12+.09*Math.sin(t*.72);
-      hands[0].scale.setScalar(beat==='identity'?1.55:1.4);
-    } else hands[0].scale.setScalar(1);
+      const focus=beat==='identity'?passage:0;
+      hands[0].position.set(-.08+.045*Math.sin(t*.68),.11+.040*Math.sin(t*.81),.68);
+      hands[0].rotation.set(-.14+.04*Math.sin(t*.49),-.35+.12*Math.sin(t*.53)+focus*.30,
+        -.28-.065*Math.sin(t*.65)-.08*focus);
+      hands[0].scale.setScalar(1.34+.12*focus);
+    }
     portal.scale.setScalar(portalScale);
     portal.rotation.z=.12+.016*Math.sin(t*.53);
     renderer.render(scene,camera);

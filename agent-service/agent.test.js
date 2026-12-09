@@ -47,3 +47,15 @@ test('sin consentimiento no se exponen herramientas al modelo', async () => {
   }});
   assert.equal(payload.tools,undefined);
 });
+test('Cloud Run usa su identidad y el proyecto con créditos sin API key', async () => {
+  const mine={name:'Lía',interests:'IA'}, theirs={name:'Sol',interests:'diseño'};
+  let endpoint, headers;
+  const result=await generatePlan({mine,theirs,memory:'',details:evidence(mine,theirs),cloudProject:'gdp-event-vx6lce',accessToken:async()=> 'test-token',request:async (url,options)=>{
+    endpoint=url; headers=options.headers;
+    return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify({question:'¿Qué intentaste?',nextStep:'Compartir idea',message:'Hola Sol, soy Lía.',why:'Intereses aportados'})}]}}]})};
+  }});
+  assert.equal(result.source,'gemini');
+  assert.match(endpoint,/\/projects\/gdp-event-vx6lce\/locations\/global\/publishers\/google\/models\/gemini-3\.5-flash-lite:generateContent$/);
+  assert.equal(headers.Authorization,'Bearer test-token');
+  assert.equal(headers['x-goog-api-key'],undefined);
+});
