@@ -28,6 +28,10 @@ export function commonGround(mine, theirs, myRepos = [], theirRepos = []) {
 
 export async function conversationIdeas(ai, modelName, mine, theirs, evidence) {
   const publicClues = evidence.publicClues || [];
+  const otherTopics = [evidence.myTopics.find(topic => !evidence.common.some(shared => key(shared) === key(topic))), evidence.theirTopics.find(topic => !evidence.common.some(shared => key(shared) === key(topic)))];
+  const secondInterestQuestion = otherTopics.every(Boolean)
+    ? `${mine.name} mencionó ${otherTopics[0]} y ${theirs.name} ${otherTopics[1]}. ¿Dónde podrían cruzarse esas ideas?`
+    : `Sobre ${evidence.common[0]}, ¿qué te interesa explorar y qué has descubierto hasta ahora?`;
   const fallback = publicClues.length === 2 && evidence.common.length
     ? [`A los dos nos interesa ${evidence.common[0]}. ¿Cómo llegaste a ese tema?`, `Encontraron pistas públicas sobre ${publicClues[0].title} y ${publicClues[1].title}. ¿Qué relación ven entre esas ideas?`]
     : publicClues.length === 2
@@ -37,7 +41,7 @@ export async function conversationIdeas(ai, modelName, mine, theirs, evidence) {
     : theirs.seek && mine.offer
       ? [`${theirs.name} quiere aprender sobre ${theirs.seek}. ¿Qué parte le gustaría explorar primero?`, 'Después de su respuesta, pregunta qué ha intentado hasta ahora.']
       : evidence.common.length
-    ? [`A los dos nos interesa ${evidence.common[0]}. ¿Cómo llegaste a ese tema?`, `Vi que también trabajas con ${evidence.common[0]}. ¿Qué estás construyendo ahora?`]
+    ? [`A los dos nos interesa ${evidence.common[0]}. ¿Cómo llegaste a ese tema?`, secondInterestQuestion]
     : evidence.bridge.length === 2
       ? [`Tú exploras ${evidence.bridge[1]} y yo ${evidence.bridge[0]}. ¿Ves algún punto de encuentro entre ambos?`, `¿Qué te entusiasma más de ${evidence.bridge[1]}?`]
       : ['¿Qué idea te trajo a este evento?', 'Después de su respuesta, ¿qué detalle te gustaría entender mejor?'];
