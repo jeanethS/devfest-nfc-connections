@@ -4,6 +4,8 @@ Código abierto para talleres y comunidades. Un tag NFC, sticker, llavero, braza
 
 La página principal comienza con tres preguntas para crear tu propia identidad digital; no muestra un perfil de ejemplo. El cuestionario, identidad y canales ocupan pantallas completas, sin ventanas modales. Al abrir una URL de perfil `?p=slug` o tocar un NFC ya vinculado `?t=id`, se ve el perfil de esa persona y desde ahí se inicia la conexión. La entrada usa una mano animada, la transición a identidad digital mueve esa mano y la pantalla de canales presenta la mariposa.
 
+**NFC opcional:** la entrada muestra un QR para proyectar en el taller. Cada perfil publicado también tiene un QR y una URL estable para compartir en persona sin etiqueta. La estación acepta lotes de hasta 50 etiquetas (40 por defecto, para dejar algunas de reserva).
+
 ## Qué incluye
 
 - Perfil público con WhatsApp, email, Instagram, LinkedIn, X y GitHub. Cada persona decide qué mostrar.
@@ -48,7 +50,7 @@ El prototipo está diseñado para un proyecto Spark. Las cuotas de Firebase y Ge
 
 ## Etiquetas pregrabadas para iPhone
 
-En la cuenta autorizada para la estación, **Preparar NFC** crea identificadores y tarjetas de activación imprimibles (hasta 40 por lote). Cada etiqueta recibe solo su URL pública `?t=identificador`; su tarjeta separada contiene un QR de activación con código privado. La persona escanea ese QR con su iPhone, inicia sesión, elige un perfil y lo vincula. Después puede editar el perfil sin regrabar el chip. En un fork, configura las cuentas de la estación en `firestore.rules` y `src/main.js`. Prueba el flujo con dos cuentas y una etiqueta física antes del evento.
+En la cuenta autorizada para la estación, **Preparar NFC** crea identificadores y tarjetas de activación imprimibles (hasta 50 por lote). Cada etiqueta recibe solo su URL pública `?t=identificador`; su tarjeta separada contiene un QR de activación con código privado. La persona escanea ese QR con su iPhone, inicia sesión, elige un perfil y lo vincula. Después puede editar el perfil sin regrabar el chip. En un fork, configura las cuentas de la estación en `firestore.rules` y `src/main.js`. Prueba el flujo con dos cuentas y una etiqueta física antes del evento.
 
 ## Participa
 
