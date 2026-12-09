@@ -12,7 +12,7 @@ const configured = Boolean(env.VITE_FIREBASE_API_KEY && env.VITE_FIREBASE_PROJEC
 const example = {
   name: 'Jeaneth', role: 'Software Engineer · comunidad tech',
   intro: 'Me gustan las ideas que conectan tecnología con personas. ¿Qué podríamos construir después de conocernos?',
-  interests: 'IA, comunidades tech, hardware, futuros posibles', github: 'jeanethS',
+  interests: 'IA, comunidades tech, hardware, futuros posibles', offer: 'Compartir ideas sobre IA y comunidades', seek: 'Conocer proyectos creativos', github: 'jeanethS',
   whatsapp: '', whatsappGreeting: 'Hola {nombre}, escaneé tu NFC en {lugar}. Me gustaría seguir en contacto :)',
   email: '', instagram: '', linkedin: '', x: ''
 };
@@ -29,6 +29,7 @@ function localPreview() {
 let auth, db, ai, user = null, profile = configured ? example : localPreview();
 let photo = null, audio = null, recorder = null, scene = 'profile', question = 0, message = '', switching = false;
 let myProfile = null, mySlug = '', matchEvidence = null, matchQuestions = [], matchBusy = false;
+let nextStepProposal = '';
 let slug = new URLSearchParams(location.search).get('p') || '';
 let profileLoaded = !slug || !configured;
 const appEl = document.getElementById('app');
@@ -91,8 +92,8 @@ function calendarFollowup(name) {
   const params = new URLSearchParams({ action: 'TEMPLATE', text: `Retomar la conversación con ${name}`, dates: `${day(tomorrow)}/${day(after)}`, details: `Recordar la conversación con ${name} después de DevFest y escribirle por el canal que eligió compartir.` });
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }
-function textFallback(name, where, detail) {
-  return `Hola ${profile.name}, soy ${name}. Nos conocimos en ${where}${detail ? ` y hablamos de ${detail}` : ''}. Me encantó conectar contigo. ¿Seguimos la conversación?`;
+function textFallback(name, where, detail, nextStep = '') {
+  return `Hola ${profile.name}, soy ${name}. Nos conocimos en ${where}${detail ? ` y me quedé pensando en ${detail}` : ''}. Me encantó conversar contigo.${nextStep ? ` Te propongo esto: ${nextStep}. ¿Cómo lo ves?` : ' ¿Seguimos la conversación?'}`;
 }
 function quickGreeting(where = 'DevFest') {
   const template = profile.whatsappGreeting || example.whatsappGreeting;
@@ -136,7 +137,7 @@ function render() {
         </div><span class="scene-counter">MUEVE TU CURSOR · LA CONEXIÓN RESPONDE</span>
       </section>
       <section id="match-scene" class="scene scene-match" aria-labelledby="match-title" hidden>
-        <div class="match-content"><span class="eyebrow">DOS SEÑALES / UN PUNTO DE PARTIDA</span><h2 id="match-title" class="message-title" tabindex="-1">Hablemos de<br><em>lo que nos une.</em></h2><p class="question-description">Estas pistas vienen de lo que ambas personas eligieron compartir. Úsalas para empezar la charla que ya está sucediendo.</p><div id="match-results" class="match-results" role="status">Buscando señales en común…</div><div class="scene-actions"><button id="match-save" class="primary" type="button">Recordar este encuentro ✳</button><button id="match-message" class="secondary" type="button">Escribir después</button><button id="match-back" class="text-button" type="button">← Volver al perfil</button></div><small class="help">El agente propone preguntas, no deduce amistad ni analiza cuentas privadas. La otra persona confirma antes de que el encuentro aparezca en el grafo.</small></div>
+        <div class="match-content"><span class="eyebrow">DOS SEÑALES / UN PUNTO DE PARTIDA</span><h2 id="match-title" class="message-title" tabindex="-1">Hablemos de<br><em>lo que nos une.</em></h2><p class="question-description">Estas pistas vienen de lo que ambas personas eligieron compartir. Úsalas para empezar la charla que ya está sucediendo.</p><div id="match-results" class="match-results" role="status">Buscando señales en común…</div><div class="affinity-card next-step-card"><label class="answer-label" for="proposed-step">Nuestro siguiente paso (opcional)</label><input id="proposed-step" class="answer" maxlength="160" value="${esc(nextStepProposal)}" placeholder="Por ejemplo: compartirnos el repo mañana"><small class="help">Propón algo concreto después de hablar. La otra persona lo verá al decidir si confirma el encuentro.</small></div><div class="scene-actions"><button id="match-save" class="primary" type="button">Proponer encuentro ✳</button><button id="match-message" class="secondary" type="button">Escribir después</button><button id="match-back" class="text-button" type="button">← Volver al perfil</button></div><small class="help">El agente propone preguntas, no deduce amistad ni analiza cuentas privadas. La otra persona confirma antes de que el encuentro aparezca en el grafo.</small></div>
       </section>
       <section id="encounter-scene" class="scene scene-encounter" aria-label="Recordemos el encuentro" hidden>
         <div class="scene-topline"><span class="eyebrow">EL ENCUENTRO / <span id="step-count">01</span> DE 03</span><div id="progress" class="progress" aria-label="Progreso de preguntas"><span></span><span></span><span></span></div></div>
@@ -144,10 +145,11 @@ function render() {
           <label class="answer-label" for="visitor">Tu nombre</label><input id="visitor" class="answer" maxlength="80" autocomplete="name" placeholder="Escribe tu nombre"></div>
         <div class="question" data-question="1" hidden><h2 class="question-title">¿Dónde nos<br><em>conocimos?</em></h2><p class="question-description">Una charla, un taller, un stand… ubica el momento.</p>
           <label class="answer-label" for="where">El lugar o evento</label><input id="where" class="answer" maxlength="120" value="DevFest" placeholder="¿En dónde fue?"></div>
-        <div class="question" data-question="2" hidden><h2 class="question-title">¿Qué vale la pena<br><em>recordar?</em></h2><p class="question-description">Una idea, pregunta o detalle de la conversación. Puedes dejarlo vacío.</p>
-          <label class="answer-label" for="detail">De qué hablamos (opcional)</label><textarea id="detail" class="answer" maxlength="500" placeholder="Esa idea que no quieres perder…"></textarea>
-          <div class="attachments"><label class="upload">＋ Añadir foto<input id="photo" type="file" accept="image/*" capture="environment" hidden></label><button id="record" class="upload" type="button">◉ Grabar audio</button></div>
-          <span id="media-status" class="help">La foto y el audio se quedan en tu teléfono hasta que elijas compartirlos.</span></div>
+        <div class="question" data-question="2" hidden><h2 class="question-title">¿Qué vale la pena<br><em>recordar?</em></h2><p class="question-description">Recuerda algo que escuchaste, con tus palabras. Gemini puede transcribir una nota de voz corta; revisa lo que entendió.</p>
+          <label class="answer-label" for="detail">Lo que escuché (editable)</label><textarea id="detail" class="answer" maxlength="500" placeholder="La idea que me contó y quiero retomar…"></textarea>
+          <label class="answer-label" for="next-step">Siguiente paso que propongo (opcional)</label><input id="next-step" class="answer" maxlength="160" value="${esc(nextStepProposal)}" placeholder="Compartirle un repo, tomar un café…">
+          <div class="attachments"><label class="upload">＋ Añadir foto<input id="photo" type="file" accept="image/*" capture="environment" hidden></label><button id="record" class="upload" type="button">◉ Dictar recuerdo (20 s)</button><button id="transcribe" class="upload" type="button" hidden>✳ Transcribir con Gemini</button></div>
+          <span id="media-status" class="help">La grabación queda en tu teléfono. Solo se envía a Gemini si eliges transcribirla; compartirla después es otra decisión.</span></div>
         <div class="question-actions"><button id="back" class="secondary" type="button">Volver</button><button id="next" class="primary" type="button">Continuar <span aria-hidden="true">✳</span></button><button id="simple" class="secondary" type="button" hidden>Mensaje sencillo</button></div>
       </section>
       <section id="message-scene" class="scene scene-message" aria-labelledby="message-title" hidden>
@@ -171,6 +173,8 @@ function render() {
         ${input('name','Nombre',profile.name)}${input('role','A qué te dedicas',profile.role)}
         <label class="editor-field"><span>Tu intro</span><textarea id="intro" maxlength="300">${esc(profile.intro)}</textarea></label>
         <label class="editor-field"><span>Temas de los que te gustaría conversar · separados por comas</span><textarea id="interests" maxlength="240" placeholder="IA, diseño, música, comunidades…">${esc(profile.interests || '')}</textarea></label>
+        ${input('offer','Puedo compartir (opcional)',profile.offer || '','Por ejemplo: revisar tu repo de React')}
+        ${input('seek','Me gustaría aprender (opcional)',profile.seek || '','Por ejemplo: cómo organizas tu comunidad')}
         <div class="editor-actions"><button id="editor-next" class="primary" type="button">Elegir canales</button></div></div>
       <div class="editor-page" data-editor-page="1" hidden><h2>¿Cómo te encuentran?</h2><p class="muted">Elige solo los canales que quieras mostrar públicamente. Puedes dejarlos vacíos.</p>
         ${input('whatsapp','WhatsApp con código de país, solo números',profile.whatsapp,'5215512345678')}
@@ -180,7 +184,7 @@ function render() {
         <div class="editor-actions"><button id="editor-back" class="secondary" type="button">Volver</button><button type="submit" class="primary">${configured ? 'Publicar perfil' : 'Guardar vista previa'}</button></div></div>
       <p id="profile-status" role="status"></p><button id="signout" class="text-button" type="button" ${user ? '' : 'hidden'}>Salir de Google</button>
     </form></dialog>
-    <dialog id="quick-match" aria-label="Tu señal para encontrar coincidencias"><form id="quick-match-form"><div class="dialog-head"><span class="eyebrow">TU SEÑAL</span><button id="quick-close" type="button" aria-label="Cerrar">×</button></div><h2>¿Qué te mueve?</h2><p class="muted">Tu señal rápida no se guarda en Firestore ni se comparte con la otra persona. Si eliges continuar, tus temas y los repos públicos consultados se usan para pedir preguntas a Gemini; el usuario de GitHub se consulta en GitHub.</p>${input('quick-name','Tu nombre','','Tu nombre')}<label class="editor-field"><span>Intereses · separados por comas</span><textarea id="quick-interests" maxlength="240" placeholder="IA, música, startups…"></textarea></label>${input('quick-github','GitHub público (opcional)','','usuario')}<div class="editor-actions"><button type="submit" class="primary">Encontrar coincidencias</button></div></form></dialog>
+    <dialog id="quick-match" aria-label="Tu señal para encontrar coincidencias"><form id="quick-match-form"><div class="dialog-head"><span class="eyebrow">TU SEÑAL</span><button id="quick-close" type="button" aria-label="Cerrar">×</button></div><h2>¿Qué te mueve?</h2><p class="muted">Tu señal rápida no se guarda en Firestore ni se comparte con la otra persona. Si eliges continuar, los datos que escribas y los repos públicos consultados se usan para pedir preguntas a Gemini; el usuario de GitHub se consulta en GitHub.</p>${input('quick-name','Tu nombre','','Tu nombre')}<label class="editor-field"><span>Intereses · separados por comas</span><textarea id="quick-interests" maxlength="240" placeholder="IA, música, startups…"></textarea></label>${input('quick-offer','Puedo compartir (opcional)','','Una idea, proyecto o experiencia')}${input('quick-seek','Quiero aprender (opcional)','','Una pregunta que me mueve')}${input('quick-github','GitHub público (opcional)','','usuario')}<div class="editor-actions"><button type="submit" class="primary">Encontrar coincidencias</button></div></form></dialog>
     <dialog id="graph-dialog" aria-label="Mi constelación"><div class="dialog-head"><span class="eyebrow">MIS CONEXIONES CONFIRMADAS</span><button id="graph-close" type="button" aria-label="Cerrar">×</button></div><h2>Mi constelación.</h2><p class="muted">Cada línea representa un encuentro que las dos personas confirmaron. Las solicitudes pendientes solo las ven sus participantes.</p><div id="graph-content" role="status"></div></dialog>`;
   bind();
   showScene(scene, false);
@@ -230,10 +234,10 @@ function bind() {
   $('#home').onclick = e => { e.preventDefault(); withTransition('VOLVIENDO AL INICIO', () => showScene('profile'), 'return'); };
   $('#discover').onclick = discover;
   $('#match-back').onclick = () => withTransition('VOLVIENDO AL PERFIL', () => showScene('profile'), 'return');
-  $('#match-message').onclick = () => withTransition('LLEVANDO LA CONVERSACIÓN', () => { showScene('encounter', false); setQuestion(0); }, 'depart');
+  $('#match-message').onclick = () => { nextStepProposal = $('#proposed-step').value.trim(); withTransition('LLEVANDO LA CONVERSACIÓN', () => { showScene('encounter', false); $('#next-step').value = nextStepProposal; setQuestion(0); }, 'depart'); };
   $('#match-save').onclick = saveEncounter;
   $('#quick-close').onclick = () => $('#quick-match').close();
-  $('#quick-match-form').onsubmit = e => { e.preventDefault(); myProfile = { name: $('#quick-name').value.trim() || 'Tú', interests: $('#quick-interests').value.trim(), github: $('#quick-github').value.trim(), intro: '' }; $('#quick-match').close(); analyzeMatch(myProfile); };
+  $('#quick-match-form').onsubmit = e => { e.preventDefault(); myProfile = { name: $('#quick-name').value.trim() || 'Tú', interests: $('#quick-interests').value.trim(), offer: $('#quick-offer').value.trim(), seek: $('#quick-seek').value.trim(), github: $('#quick-github').value.trim(), intro: '' }; $('#quick-match').close(); analyzeMatch(myProfile); };
   $('#open-graph').onclick = openGraph;
   $('#graph-close').onclick = () => $('#graph-dialog').close();
   $('#graph-content').onclick = e => { const id = e.target.closest('[data-confirm]')?.dataset.confirm; if (id) confirmEncounter(id); };
@@ -258,9 +262,12 @@ function bind() {
     if (question < 2) withTransition(['¿DÓNDE FUE?', '¿QUÉ RECUERDAS?'][question], () => setQuestion(question + 1));
     else generate();
   };
-  $('#simple').onclick = () => withTransition('UNIENDO LOS RECUERDOS', () => showMessage(textFallback($('#visitor').value.trim(), $('#where').value.trim() || 'DevFest', $('#detail').value.trim())), 'compose');
+  $('#simple').onclick = () => withTransition('UNIENDO LOS RECUERDOS', () => showMessage(textFallback($('#visitor').value.trim(), $('#where').value.trim() || 'DevFest', $('#detail').value.trim(), $('#next-step').value.trim())), 'compose');
   $('#photo').onchange = e => { photo = e.target.files[0] || null; $('#media-status').textContent = photo ? `Foto lista: ${photo.name}. Solo se compartirá si tú eliges hacerlo.` : 'La foto y el audio se quedan en tu teléfono hasta que elijas compartirlos.'; };
   $('#record').onclick = toggleRecord;
+  $('#transcribe').onclick = transcribeMemory;
+  $('#next-step').oninput = () => { nextStepProposal = $('#next-step').value.trim(); $('#proposed-step').value = nextStepProposal; };
+  $('#proposed-step').oninput = () => { nextStepProposal = $('#proposed-step').value.trim(); $('#next-step').value = nextStepProposal; };
   $('#message').oninput = () => { message = $('#message').value; refreshChannels(); };
   $('#copy').onclick = async () => { try { await navigator.clipboard.writeText($('#message').value); await withTransition('EL VÍNCULO TOMA FORMA', () => showScene('ending'), 'union'); toast('Mensaje copiado.'); } catch { toast('Selecciona y copia el texto manualmente.'); } };
   $('#share').onclick = shareMedia;
@@ -288,7 +295,7 @@ async function saveProfile(e) {
   if (configured && !user) return status.textContent = 'Inicia sesión con Google para publicar.';
   const nextSlug = configured ? $('#slug').value.trim().toLowerCase() : '';
   if (configured && !/^[a-z0-9-]{3,32}$/.test(nextSlug)) return status.textContent = 'Usa 3–32 letras minúsculas, números o guiones.';
-  const data = Object.fromEntries(['name','role','intro','interests','whatsapp','whatsappGreeting','email','instagram','linkedin','x','github'].map(key => [key, $('#' + key).value.trim()]));
+  const data = Object.fromEntries(['name','role','intro','interests','offer','seek','whatsapp','whatsappGreeting','email','instagram','linkedin','x','github'].map(key => [key, $('#' + key).value.trim()]));
   if (!data.name || data.name.length > 80) return status.textContent = 'Escribe un nombre de hasta 80 caracteres.';
   if (data.whatsapp && !/^\d{8,20}$/.test(data.whatsapp)) return status.textContent = 'WhatsApp debe tener de 8 a 20 dígitos, incluido el código de país.';
   if (data.linkedin && !safeLinkedIn(data.linkedin)) return status.textContent = 'Usa una URL https://linkedin.com/…';
@@ -307,26 +314,43 @@ async function saveProfile(e) {
   } catch (error) { status.textContent = `No se pudo publicar. Si la URL ya pertenece a alguien más, elige otra. (${error.code || error.message})`; }
 }
 async function toggleRecord() {
-  if (recorder?.state === 'recording') { recorder.stop(); $('#record').textContent = '◉ Grabar audio'; return; }
+  if (recorder?.state === 'recording') { recorder.stop(); $('#record').textContent = '◉ Dictar recuerdo (20 s)'; return; }
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast('Este navegador no permite grabar audio.');
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const chunks = []; recorder = new MediaRecorder(stream);
     recorder.ondataavailable = e => chunks.push(e.data);
-    recorder.onstop = () => { audio = new File([new Blob(chunks, { type: recorder.mimeType })], 'encuentro.webm', { type: recorder.mimeType }); stream.getTracks().forEach(t => t.stop()); $('#media-status').textContent = 'Audio listo. Decide si quieres compartirlo desde tu teléfono.'; };
+    recorder.onstop = () => { const type = recorder.mimeType || 'audio/webm'; audio = new File([new Blob(chunks, { type })], type.includes('mp4') ? 'recuerdo.mp4' : 'recuerdo.webm', { type }); stream.getTracks().forEach(t => t.stop()); $('#transcribe').hidden = !ai; $('#media-status').textContent = ai ? 'Recuerdo grabado. Pulsa Transcribir para enviar solo este audio a Gemini y revisa el texto.' : 'Recuerdo grabado en tu teléfono. Puedes escribirlo o compartir el audio manualmente.'; };
     recorder.start(); $('#record').textContent = '■ Detener grabación';
-    setTimeout(() => { if (recorder?.state === 'recording') recorder.stop(); const button = $('#record'); if (button) button.textContent = '◉ Grabar audio'; }, 20000);
+    setTimeout(() => { if (recorder?.state === 'recording') recorder.stop(); const button = $('#record'); if (button) button.textContent = '◉ Dictar recuerdo (20 s)'; }, 20000);
   } catch { toast('No se concedió acceso al micrófono.'); }
 }
+async function transcribeMemory() {
+  if (!audio || !ai) return toast('Graba un recuerdo corto o escríbelo en el campo.');
+  const mimeType = audio.type.split(';')[0];
+  if (!['audio/webm','audio/mp4','audio/wav','audio/mpeg'].includes(mimeType) || audio.size > 5_000_000) return toast('Este audio no tiene un formato compatible o es demasiado grande. Escríbelo manualmente.');
+  const button = $('#transcribe'); button.disabled = true;
+  $('#media-status').textContent = 'Transcribiendo con Gemini…';
+  try {
+    const data = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = reject; reader.readAsDataURL(audio); });
+    const model = getGenerativeModel(ai, { model: env.VITE_GEMINI_MODEL || 'gemini-3.5-flash-lite' });
+    const result = await model.generateContent(['Transcribe literalmente en español esta nota de voz sobre lo que acabamos de hablar. Devuelve solo el texto escuchado, sin resumen, recomendaciones ni hechos añadidos.', { inlineData: { data, mimeType } }]);
+    const transcript = result.response.text().trim();
+    if (!transcript) throw new Error('sin texto');
+    $('#detail').value = transcript.slice(0, 500);
+    $('#media-status').textContent = 'Transcripción lista. Léela y corrige cualquier error antes de crear el mensaje. El audio no se guardó en Firestore.';
+  } catch (error) { $('#media-status').textContent = `No se pudo transcribir (${error.code || error.message}). Puedes escribir tu recuerdo manualmente.`; }
+  finally { button.disabled = false; }
+}
 async function generate() {
-  const name = $('#visitor').value.trim(), where = $('#where').value.trim() || 'DevFest', detail = $('#detail').value.trim();
+  const name = $('#visitor').value.trim(), where = $('#where').value.trim() || 'DevFest', detail = $('#detail').value.trim(), nextStep = $('#next-step').value.trim();
   if (!name) return toast('Escribe tu nombre para personalizar el mensaje.');
   if (!ai) return toast('Gemini aún no está configurado. Usa el mensaje sencillo mientras tanto.');
   const button = $('#next'); button.disabled = true;
   try {
     await withTransition('ESCRIBIENDO TU MENSAJE', async () => {
       const model = getGenerativeModel(ai, { model: env.VITE_GEMINI_MODEL || 'gemini-3.5-flash-lite' });
-      const prompt = `Escribe SOLO un mensaje breve en español (máximo 75 palabras), cálido y específico, de ${name} para ${profile.name}. Se conocieron en ${where}. ${detail ? `Hablaron de: ${detail}.` : ''} Contexto público de ${profile.name}: ${profile.role}; ${profile.intro}. Quien escribe es ${name}, la persona que escaneó el NFC. Invita a continuar una conversación concreta. No inventes hechos, promesas ni contactos. No incluyas datos privados adicionales ni enlaces. Tono humano, sin clichés de networking.`;
+      const prompt = `Escribe SOLO un mensaje breve en español de México (máximo 75 palabras), cálido y específico, de ${name} para ${profile.name}. Se conocieron en ${where}. ${detail ? `Quien escribe recuerda que escuchó: ${detail}.` : ''} ${nextStep ? `Quien escribe propone como siguiente paso: ${nextStep}. Preséntalo como propuesta, nunca como acuerdo confirmado.` : ''} Contexto público de ${profile.name}: ${profile.role}; ${profile.intro}. Quien escribe es ${name}, la persona que escaneó el NFC. Invita a continuar una conversación concreta. No inventes hechos, promesas ni contactos. No incluyas datos privados adicionales ni enlaces. Tono humano, sin clichés de networking.`;
       const result = await model.generateContent(prompt);
       showMessage(result.response.text().trim());
     }, 'compose');
@@ -384,7 +408,8 @@ async function analyzeMatch(mine) {
       : `<p class="match-kicker">UN PUENTE ENTRE IDEAS</p><p>${matchEvidence.bridge.length === 2 ? `${esc(mine.name)}: ${esc(matchEvidence.bridge[0])} · ${esc(profile.name)}: ${esc(matchEvidence.bridge[1])}` : 'Todavía no hay intereses suficientes para afirmar una coincidencia. Una pregunta genuina puede abrir la conversación.'}</p>`;
     const repos = [...myRepos.map(repo => ({ ...repo, person: mine.name })), ...theirRepos.map(repo => ({ ...repo, person: profile.name }))].slice(0, 4);
     const searches = publicSearchLinks(profile);
-    output.innerHTML = `<div class="affinity-card">${hints}<p class="match-kicker">DE DÓNDE VIENEN ESTAS PISTAS</p><p>${esc(mine.name)}: ${esc(mine.interests || 'sin temas publicados')}<br>${esc(profile.name)}: ${esc(profile.interests || 'sin temas publicados')}</p>${repos.length ? `<p class="match-kicker">GITHUB PÚBLICO</p>${repos.map(repo => `<a href="${esc(repo.url)}" target="_blank" rel="noopener noreferrer">${esc(repo.person)} · ${esc(repo.name)}${repo.language ? ` (${esc(repo.language)})` : ''}</a>`).join('')}` : ''}${searches ? `<p class="match-kicker">EXPLORAR MÁS EN GOOGLE</p>${searches}<small class="help">Busca titulares y artículos públicos. Comprueba que sean de esta persona antes de usarlos para conversar; Gemini todavía no lee estos resultados.</small>` : ''}</div><div class="affinity-card"><p class="match-kicker">PREGUNTAS PARA SEGUIR PLATICANDO</p><p id="question-loading">Gemini está preparando dos posibilidades…</p><div id="match-questions"></div></div>`;
+    const intentions = [mine.offer && `${esc(mine.name)} puede compartir: ${esc(mine.offer)}`, mine.seek && `${esc(mine.name)} quiere aprender: ${esc(mine.seek)}`, profile.offer && `${esc(profile.name)} puede compartir: ${esc(profile.offer)}`, profile.seek && `${esc(profile.name)} quiere aprender: ${esc(profile.seek)}`].filter(Boolean);
+    output.innerHTML = `<div class="affinity-card">${hints}<p class="match-kicker">DE DÓNDE VIENEN ESTAS PISTAS</p><p>${esc(mine.name)}: ${esc(mine.interests || 'sin temas publicados')}<br>${esc(profile.name)}: ${esc(profile.interests || 'sin temas publicados')}</p>${intentions.length ? `<p class="match-kicker">PUEDO COMPARTIR / QUIERO APRENDER</p><p>${intentions.join('<br>')}</p>` : ''}${repos.length ? `<p class="match-kicker">GITHUB PÚBLICO</p>${repos.map(repo => `<a href="${esc(repo.url)}" target="_blank" rel="noopener noreferrer">${esc(repo.person)} · ${esc(repo.name)}${repo.language ? ` (${esc(repo.language)})` : ''}</a>`).join('')}` : ''}${searches ? `<p class="match-kicker">EXPLORAR MÁS EN GOOGLE</p>${searches}<small class="help">Busca titulares y artículos públicos. Comprueba que sean de esta persona antes de usarlos para conversar; Gemini todavía no lee estos resultados.</small>` : ''}</div><div class="affinity-card"><p class="match-kicker">PREGUNTAS PARA SEGUIR PLATICANDO</p><p id="question-loading">Gemini está preparando dos posibilidades…</p><div id="match-questions"></div></div>`;
     matchQuestions = await conversationIdeas(ai, env.VITE_GEMINI_MODEL || 'gemini-3.5-flash-lite', mine, profile, matchEvidence);
     $('#question-loading')?.remove();
     const target = $('#match-questions');
@@ -405,7 +430,7 @@ async function saveEncounter() {
     const id = `${user.uid}_${profile.ownerUid}`;
     await setDoc(doc(db, 'connections', id), {
       fromUid: user.uid, toUid: profile.ownerUid, participants: [user.uid, profile.ownerUid],
-      fromSlug: mySlug, toSlug: slug, fromName: myProfile.name, toName: profile.name,
+      fromSlug: mySlug, toSlug: slug, fromName: myProfile.name, toName: profile.name, nextStep: $('#proposed-step').value.trim(),
       eventId: 'devfest-2026', status: 'pending', createdAt: serverTimestamp()
     });
     $('#match-save').disabled = true;
@@ -424,7 +449,7 @@ async function openGraph() {
     const pending = items.filter(item => item.status === 'pending');
     const centerX = 170, centerY = 140, radius = 95;
     const nodes = confirmed.slice(0, 16).map((item, i) => ({ x: centerX + Math.cos(i * 2 * Math.PI / Math.max(confirmed.length, 1)) * radius, y: centerY + Math.sin(i * 2 * Math.PI / Math.max(confirmed.length, 1)) * radius, name: item.fromUid === user.uid ? item.toName : item.fromName }));
-    target.innerHTML = `<svg class="constellation" viewBox="0 0 340 280" role="img" aria-label="Tu grafo privado con ${confirmed.length} conexiones confirmadas"><circle cx="${centerX}" cy="${centerY}" r="22" class="graph-self"/>${nodes.map(node => `<line x1="${centerX}" y1="${centerY}" x2="${node.x}" y2="${node.y}" class="graph-line"/><circle cx="${node.x}" cy="${node.y}" r="13" class="graph-node"/><text x="${node.x}" y="${node.y+28}" text-anchor="middle">${esc(node.name.slice(0, 16))}</text>`).join('')}<text x="${centerX}" y="${centerY+5}" text-anchor="middle" class="graph-star">✳</text></svg><p>${confirmed.length} encuentro${confirmed.length === 1 ? '' : 's'} confirmado${confirmed.length === 1 ? '' : 's'}</p>${confirmed.length ? `<h3>Después de la charla</h3>${confirmed.map(item => { const name = item.fromUid === user.uid ? item.toName : item.fromName; return `<div class="pending-connection"><span>${esc(name)}</span><a href="${esc(calendarFollowup(name))}" target="_blank" rel="noopener noreferrer">Recordar mañana en Google Calendar ↗</a></div>`; }).join('')}` : ''}${pending.length ? `<h3>Por confirmar</h3>${pending.map(item => `<div class="pending-connection"><span>${esc(item.fromUid === user.uid ? item.toName : item.fromName)} · DevFest</span>${item.toUid === user.uid ? `<button type="button" class="secondary" data-confirm="${esc(item.id)}">Confirmar encuentro</button>` : '<small>Esperando a la otra persona</small>'}</div>`).join('')}` : ''}<small class="help">Solo ves tus conexiones. Una solicitud pendiente no aparece como línea. El recordatorio se crea solo si tú lo guardas en Calendar.</small>`;
+    target.innerHTML = `<svg class="constellation" viewBox="0 0 340 280" role="img" aria-label="Tu grafo privado con ${confirmed.length} conexiones confirmadas"><circle cx="${centerX}" cy="${centerY}" r="22" class="graph-self"/>${nodes.map(node => `<line x1="${centerX}" y1="${centerY}" x2="${node.x}" y2="${node.y}" class="graph-line"/><circle cx="${node.x}" cy="${node.y}" r="13" class="graph-node"/><text x="${node.x}" y="${node.y+28}" text-anchor="middle">${esc(node.name.slice(0, 16))}</text>`).join('')}<text x="${centerX}" y="${centerY+5}" text-anchor="middle" class="graph-star">✳</text></svg><p>${confirmed.length} encuentro${confirmed.length === 1 ? '' : 's'} confirmado${confirmed.length === 1 ? '' : 's'}</p>${confirmed.length ? `<h3>Después de la charla</h3>${confirmed.map(item => { const name = item.fromUid === user.uid ? item.toName : item.fromName; return `<div class="pending-connection"><span>${esc(name)}${item.nextStep ? ` · ${esc(item.nextStep)}` : ''}</span><a href="${esc(calendarFollowup(name))}" target="_blank" rel="noopener noreferrer">Recordar mañana en Google Calendar ↗</a></div>`; }).join('')}` : ''}${pending.length ? `<h3>Por confirmar</h3>${pending.map(item => `<div class="pending-connection"><span>${esc(item.fromUid === user.uid ? item.toName : item.fromName)} · DevFest${item.nextStep ? ` · Propone: ${esc(item.nextStep)}` : ''}</span>${item.toUid === user.uid ? `<button type="button" class="secondary" data-confirm="${esc(item.id)}">Confirmar encuentro</button>` : '<small>Esperando a la otra persona</small>'}</div>`).join('')}` : ''}<small class="help">Solo ves tus conexiones. Una solicitud pendiente no aparece como línea. El recordatorio se crea solo si tú lo guardas en Calendar.</small>`;
   } catch (error) { target.textContent = `No se pudo cargar la constelación (${error.code || 'revisa la conexión'}).`; }
 }
 

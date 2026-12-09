@@ -5,9 +5,9 @@ Código abierto para talleres y comunidades. Un tag NFC, sticker, llavero, braza
 ## Qué incluye
 
 - Perfil público con WhatsApp, email, Instagram, LinkedIn, X y GitHub. Cada persona decide qué mostrar.
-- Intereses declarados y hasta tres repositorios públicos recientes de GitHub por perfil. Gemini sugiere dos preguntas basadas en esos datos; hay preguntas locales cuando no responde.
-- Seguimiento: nombre, contexto del encuentro y un detalle memorable generan un borrador editable. Foto y audio opcionales quedan en el dispositivo; compartirlos requiere una acción de la persona.
-- Encuentros propuestos por una persona y confirmados por la otra. El grafo privado muestra solo encuentros confirmados; Firestore limita lectura y escritura a participantes.
+- Intereses, «Puedo compartir / Quiero aprender» y hasta tres repositorios públicos recientes de GitHub por perfil. Gemini sugiere dos preguntas basadas en esos datos; hay preguntas locales cuando no responde.
+- Seguimiento: nombre, contexto, un detalle que la persona escuchó y un siguiente paso propuesto generan un borrador editable. Una nota de voz de hasta 20 segundos se transcribe con Gemini solo al pulsar el botón; la persona revisa el texto. Foto y audio permanecen en el dispositivo hasta que se comparten explícitamente.
+- Encuentros y siguiente paso propuestos por una persona y confirmados por la otra. El grafo privado muestra solo encuentros confirmados; Firestore limita lectura y escritura a participantes.
 - Búsquedas en Google para revisar titulares o artículos públicos de los perfiles, y un enlace opcional para crear un recordatorio de seguimiento en Google Calendar. La persona verifica resultados y guarda el recordatorio si le sirve.
 - Escena Three.js de manos, mariposa y portal, con alternativa estática para movimiento reducido o falta de WebGL.
 
@@ -50,7 +50,7 @@ Puedes hacer **fork** y adaptar el recorrido a tu evento, o mandar un **pull req
 
 - Los perfiles son públicos: publica solo los canales que quieras compartir. Las pistas de GitHub provienen de repos públicos. La señal rápida no se guarda en Firestore; el nombre, los temas y los repos consultados se incluyen en la solicitud a Gemini cuando está disponible.
 - Las solicitudes de encuentro y el grafo solo son legibles por las dos personas implicadas. Confirmar requiere una cuenta y un perfil de cada parte. No hay detección automática de taps: NFC abre una URL.
-- WhatsApp abre un borrador precargado. La persona decide si lo envía. Instagram, LinkedIn y X se abren como perfiles; no hay API de publicación integrada. Foto y audio no viajan a Gemini ni a Firestore.
+- WhatsApp abre un borrador precargado. La persona decide si lo envía. Instagram, LinkedIn y X se abren como perfiles; no hay API de publicación integrada. La foto no viaja a Gemini. El audio se envía a Gemini solo si la persona pide la transcripción; ningún archivo se guarda en Firestore.
 - La consulta pública de GitHub puede quedar limitada sin autenticación. Hay preguntas locales de respaldo. En teléfonos, prueba el inicio de sesión con Google antes del taller.
 
 Licencia: MIT.

@@ -5,13 +5,13 @@ service cloud.firestore {
       allow read: if true;
       allow create: if request.auth != null
         && slug.matches('^[a-z0-9-]{3,32}$')
-        && request.resource.data.keys().hasOnly(['ownerUid', 'name', 'role', 'intro', 'interests', 'github', 'whatsapp', 'whatsappGreeting', 'email', 'instagram', 'linkedin', 'x'])
+        && request.resource.data.keys().hasOnly(['ownerUid', 'name', 'role', 'intro', 'interests', 'offer', 'seek', 'github', 'whatsapp', 'whatsappGreeting', 'email', 'instagram', 'linkedin', 'x'])
         && request.resource.data.ownerUid == request.auth.uid
         && validProfile();
       allow update: if request.auth != null
         && resource.data.ownerUid == request.auth.uid
         && request.resource.data.ownerUid == resource.data.ownerUid
-        && request.resource.data.keys().hasOnly(['ownerUid', 'name', 'role', 'intro', 'interests', 'github', 'whatsapp', 'whatsappGreeting', 'email', 'instagram', 'linkedin', 'x'])
+        && request.resource.data.keys().hasOnly(['ownerUid', 'name', 'role', 'intro', 'interests', 'offer', 'seek', 'github', 'whatsapp', 'whatsappGreeting', 'email', 'instagram', 'linkedin', 'x'])
         && validProfile();
       allow delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
     }
@@ -19,8 +19,8 @@ service cloud.firestore {
       allow read: if request.auth != null && request.auth.uid in resource.data.participants;
       allow create: if request.auth != null
         && connectionId == request.auth.uid + '_' + request.resource.data.toUid
-        && request.resource.data.keys().hasAll(['fromUid', 'toUid', 'participants', 'fromSlug', 'toSlug', 'fromName', 'toName', 'eventId', 'status', 'createdAt'])
-        && request.resource.data.keys().hasOnly(['fromUid', 'toUid', 'participants', 'fromSlug', 'toSlug', 'fromName', 'toName', 'eventId', 'status', 'createdAt'])
+        && request.resource.data.keys().hasAll(['fromUid', 'toUid', 'participants', 'fromSlug', 'toSlug', 'fromName', 'toName', 'nextStep', 'eventId', 'status', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['fromUid', 'toUid', 'participants', 'fromSlug', 'toSlug', 'fromName', 'toName', 'nextStep', 'eventId', 'status', 'createdAt'])
         && request.resource.data.fromUid == request.auth.uid
         && request.resource.data.toUid is string
         && request.resource.data.toUid != request.auth.uid
@@ -28,6 +28,7 @@ service cloud.firestore {
         && request.resource.data.fromSlug is string && request.resource.data.toSlug is string
         && request.resource.data.fromName is string && request.resource.data.fromName.size() <= 80
         && request.resource.data.toName is string && request.resource.data.toName.size() <= 80
+        && request.resource.data.nextStep is string && request.resource.data.nextStep.size() <= 160
         && request.resource.data.eventId == 'devfest-2026'
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt == request.time
@@ -47,6 +48,8 @@ service cloud.firestore {
         && d.role is string && d.role.size() <= 100
         && d.intro is string && d.intro.size() <= 300
         && d.interests is string && d.interests.size() <= 240
+        && d.offer is string && d.offer.size() <= 160
+        && d.seek is string && d.seek.size() <= 160
         && d.github is string && d.github.size() <= 40
         && d.whatsapp is string && d.whatsapp.size() <= 20
         && d.whatsappGreeting is string && d.whatsappGreeting.size() <= 240

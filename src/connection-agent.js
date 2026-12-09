@@ -27,11 +27,15 @@ export function commonGround(mine, theirs, myRepos = [], theirRepos = []) {
 }
 
 export async function conversationIdeas(ai, modelName, mine, theirs, evidence) {
-  const fallback = evidence.common.length
+  const fallback = mine.seek && theirs.offer
+    ? [`${theirs.name} puede compartir ${theirs.offer}. ¿Qué te gustaría preguntarle sobre eso?`, `Después de escuchar su respuesta, ¿qué detalle te gustaría entender mejor?`]
+    : theirs.seek && mine.offer
+      ? [`${theirs.name} quiere aprender sobre ${theirs.seek}. ¿Qué parte le gustaría explorar primero?`, 'Después de su respuesta, pregunta qué ha intentado hasta ahora.']
+      : evidence.common.length
     ? [`A los dos nos interesa ${evidence.common[0]}. ¿Cómo llegaste a ese tema?`, `Vi que también trabajas con ${evidence.common[0]}. ¿Qué estás construyendo ahora?`]
     : evidence.bridge.length === 2
       ? [`Tú exploras ${evidence.bridge[1]} y yo ${evidence.bridge[0]}. ¿Ves algún punto de encuentro entre ambos?`, `¿Qué te entusiasma más de ${evidence.bridge[1]}?`]
-      : ['¿Qué idea te trajo a este evento?', '¿Qué proyecto te gustaría construir después de hoy?'];
+      : ['¿Qué idea te trajo a este evento?', 'Después de su respuesta, ¿qué detalle te gustaría entender mejor?'];
   if (!ai) return fallback;
   try {
     const model = getGenerativeModel(ai, {
@@ -41,7 +45,7 @@ export async function conversationIdeas(ai, modelName, mine, theirs, evidence) {
         responseSchema: Schema.object({ properties: { questions: Schema.array({ items: Schema.string(), minItems: 2, maxItems: 2 }) } })
       }
     });
-    const prompt = `Propón exactamente dos preguntas breves y naturales en español de México para que estas dos personas que están juntas ahora empiecen a hablar. Usa "tú" y "ustedes"; nunca "vosotros", "os", "vuestro" ni conjugaciones peninsulares. No inventes coincidencias ni información de redes. Evita un tono de venta. Datos aportados voluntariamente: persona A ${JSON.stringify({ name: mine.name, intro: mine.intro, interests: evidence.myTopics, repos: evidence.myRepos.map(r => ({ name: r.name, description: r.description, language: r.language })) })}; persona B ${JSON.stringify({ name: theirs.name, intro: theirs.intro, interests: evidence.theirTopics, repos: evidence.theirRepos.map(r => ({ name: r.name, description: r.description, language: r.language })) })}. Coincidencias verificables: ${JSON.stringify(evidence.common)}. Intereses diferentes que podrían conectar: ${JSON.stringify(evidence.bridge)}. Devuelve solo JSON.`;
+    const prompt = `Propón exactamente dos preguntas breves y naturales en español de México para que estas dos personas que están juntas ahora empiecen a hablar. Una debe invitar a escuchar y hacer una pregunta de seguimiento sobre la respuesta real; no supongas que ya se conocen. Usa "tú" y "ustedes"; nunca "vosotros", "os", "vuestro" ni conjugaciones peninsulares. No inventes coincidencias ni información de redes. Evita un tono de venta. Datos aportados voluntariamente: persona A ${JSON.stringify({ name: mine.name, intro: mine.intro, interests: evidence.myTopics, offer: mine.offer, seek: mine.seek, repos: evidence.myRepos.map(r => ({ name: r.name, description: r.description, language: r.language })) })}; persona B ${JSON.stringify({ name: theirs.name, intro: theirs.intro, interests: evidence.theirTopics, offer: theirs.offer, seek: theirs.seek, repos: evidence.theirRepos.map(r => ({ name: r.name, description: r.description, language: r.language })) })}. Coincidencias verificables: ${JSON.stringify(evidence.common)}. Intereses diferentes que podrían conectar: ${JSON.stringify(evidence.bridge)}. Devuelve solo JSON.`;
     const result = await model.generateContent(prompt);
     const parsed = JSON.parse(result.response.text());
     const questions = Array.isArray(parsed.questions) ? parsed.questions.slice(0, 2).filter(item => typeof item === 'string').map(item => trim(item)) : [];
