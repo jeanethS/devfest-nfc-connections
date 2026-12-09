@@ -6,6 +6,7 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from 'firebase/ai';
 import { startMotion, setStoryBeat, syncMotion, burst } from './motion.js';
 import { publicGithub, commonGround, conversationIdeas } from './connection-agent.js';
 import { prepareTag, issuedTags, tagRecord, claimTag, tagURL, activationURL, activationQR } from './tag-flow.js';
+import { editorIdentity } from './editor-identity.js';
 import './style.css';
 
 const env = import.meta.env;
@@ -65,9 +66,24 @@ if (configured) {
     ai = getAI(app, { backend: new GoogleAIBackend() });
   }
   auth = getAuth(app); db = getFirestore(app);
-  onAuthStateChanged(auth, current => {
+  onAuthStateChanged(auth, async current => {
+    if (user?.uid !== current?.uid) { myProfile = null; mySlug = ''; }
     user = current;
     if ($('#editor') && !$('#editor').hidden) {
+      if (current && slug && profile.ownerUid !== current.uid) {
+        try {
+          const own = await getOwnProfile();
+          if (user?.uid !== current.uid) return;
+          if (own) {
+            setEditorVisible(false);
+            render();
+            toast('Tu perfil ya existe. Estás viendo el perfil de esta persona; pulsa «¿Qué tenemos en común?» para conectar.');
+            return;
+          }
+          fillEditorIdentity(example, '', false);
+        } catch { toast('No pude cargar tu perfil; reintenta antes de publicar.'); }
+      }
+      if (!$('#editor') || $('#editor').hidden) return render();
       $('#signin').textContent = current ? `Conectada como ${current.email || 'Google'}` : 'Entrar con Google';
       $('#signout').hidden = !current;
       const stationButton = $('#open-station');
@@ -139,7 +155,10 @@ function linkMarkup(links) {
 }
 
 function render() {
-  const ownerLabel = user ? 'Editar mi perfil' : 'Crear mi perfil';
+  const identity = editorIdentity({ viewed: profile, viewedSlug: slug, userUid: user?.uid, own: myProfile, ownSlug: mySlug, empty: example });
+  const editorProfile = identity.data;
+  const editorSlug = identity.slug;
+  const ownerLabel = identity.existing ? 'Editar mi perfil' : 'Crear mi perfil';
   const claiming = Boolean(claimId);
   appEl.innerHTML = `
     <header class="site-header"><a class="brand" href="#" id="home"><span class="brand-mark" aria-hidden="true">✳</span> DEVFEST / NFC CONNECTION</a>
@@ -197,19 +216,19 @@ function render() {
     <section id="editor" class="editor-screen" aria-label="Crear o editar perfil NFC" hidden><form id="profile-form"><div class="dialog-head"><span class="eyebrow">TU IDENTIDAD DIGITAL</span><button id="close" type="button" aria-label="Cerrar">×</button></div>
       <div class="editor-page" data-editor-page="0"><h2>Hazlo tuyo.</h2><p class="muted">${configured ? 'Inicia sesión con Google para publicar tu perfil y obtener una URL estable para tu NFC.' : 'Vista previa local: tus cambios solo se verán en este navegador.'}</p>
         ${configured ? `<button id="signin" class="secondary" type="button">${user ? `Conectada como ${esc(user.email || 'Google')}` : 'Entrar con Google'}</button>` : ''}
-        ${configured ? input('slug','URL corta (3–32 letras, números o guiones)',slug,'ej. jeaneth-devfest') : ''}
-        ${configured && slug && user?.uid === profile.ownerUid ? `<div class="nfc-link-panel"><span class="mini-label">COMPARTE TU PERFIL · NFC, QR O ENLACE</span><div class="qr-sharing"><img id="profile-qr" alt="QR para abrir tu perfil público"><p>Muéstrale este QR a la otra persona. También funciona sin NFC.</p></div><label class="editor-field"><span>URL completa de tu perfil publicado</span><input id="nfc-url" value="${esc(`${location.origin}/?p=${encodeURIComponent(slug)}`)}" readonly></label><div class="editor-actions">${'NDEFReader' in window && window.isSecureContext ? '<button id="write-nfc" class="primary" type="button">Grabar mi NFC desde esta web</button>' : ''}<button id="copy-nfc" class="secondary" type="button">Copiar enlace de mi perfil</button><a class="secondary" href="${esc(`${location.origin}/?p=${encodeURIComponent(slug)}`)}" target="_blank" rel="noopener noreferrer">Abrir mi perfil ↗</a></div><small id="nfc-help" class="help">${'NDEFReader' in window && window.isSecureContext ? 'En Chrome para Android: pulsa Grabar y acerca una etiqueta NDEF que se pueda escribir. El navegador solicitará permiso; esta acción reemplaza su contenido anterior.' : 'Este navegador no permite escribir etiquetas desde una web. Puedes grabar la URL con un Android compatible o pedir ayuda en el taller. Después, un iPhone compatible podrá tocar la etiqueta y abrir tu perfil sin instalar nada.'}</small></div>` : `<p class="help">Al publicar tu perfil aparecerá aquí el enlace completo para grabar en tu NFC.</p>`}
-        ${input('name','Nombre',profile.name)}${input('role','A qué te dedicas',profile.role)}
-        <label class="editor-field"><span>Tu intro</span><textarea id="intro" maxlength="300">${esc(profile.intro)}</textarea></label>
-        <label class="editor-field"><span>Dos intereses para conversar · separados por coma</span><textarea id="interests" maxlength="240" placeholder="IA, música">${esc(profile.interests || '')}</textarea><small class="help">La comparación usa los dos primeros intereses que escribas.</small></label>
-        ${input('offer','Puedo compartir (opcional)',profile.offer || '','Por ejemplo: revisar tu repo de React')}
-        ${input('seek','Me gustaría aprender (opcional)',profile.seek || '','Por ejemplo: cómo organizas tu comunidad')}
+        ${configured ? input('slug','URL corta (3–32 letras, números o guiones)',editorSlug,'ej. jeaneth-devfest') : ''}
+        ${configured && identity.existing ? `<div class="nfc-link-panel"><span class="mini-label">COMPARTE TU PERFIL · NFC, QR O ENLACE</span><div class="qr-sharing"><img id="profile-qr" alt="QR para abrir tu perfil público"><p>Muéstrale este QR a la otra persona. También funciona sin NFC.</p></div><label class="editor-field"><span>URL completa de tu perfil publicado</span><input id="nfc-url" value="${esc(`${location.origin}/?p=${encodeURIComponent(editorSlug)}`)}" readonly></label><div class="editor-actions">${'NDEFReader' in window && window.isSecureContext ? '<button id="write-nfc" class="primary" type="button">Grabar mi NFC desde esta web</button>' : ''}<button id="copy-nfc" class="secondary" type="button">Copiar enlace de mi perfil</button><a class="secondary" href="${esc(`${location.origin}/?p=${encodeURIComponent(editorSlug)}`)}" target="_blank" rel="noopener noreferrer">Abrir mi perfil ↗</a></div><small id="nfc-help" class="help">${'NDEFReader' in window && window.isSecureContext ? 'En Chrome para Android: pulsa Grabar y acerca una etiqueta NDEF que se pueda escribir. El navegador solicitará permiso; esta acción reemplaza su contenido anterior.' : 'Este navegador no permite escribir etiquetas desde una web. Puedes grabar la URL con un Android compatible o pedir ayuda en el taller. Después, un iPhone compatible podrá tocar la etiqueta y abrir tu perfil sin instalar nada.'}</small></div>` : `<p class="help">Al publicar tu perfil aparecerá aquí el enlace completo para grabar en tu NFC.</p>`}
+        ${input('name','Nombre',editorProfile.name)}${input('role','A qué te dedicas',editorProfile.role)}
+        <label class="editor-field"><span>Tu intro</span><textarea id="intro" maxlength="300">${esc(editorProfile.intro)}</textarea></label>
+        <label class="editor-field"><span>Dos intereses para conversar · separados por coma</span><textarea id="interests" maxlength="240" placeholder="IA, música">${esc(editorProfile.interests || '')}</textarea><small class="help">La comparación usa los dos primeros intereses que escribas.</small></label>
+        ${input('offer','Puedo compartir (opcional)',editorProfile.offer || '','Por ejemplo: revisar tu repo de React')}
+        ${input('seek','Me gustaría aprender (opcional)',editorProfile.seek || '','Por ejemplo: cómo organizas tu comunidad')}
         <div class="editor-actions"><button id="editor-next" class="primary" type="button">Elegir canales</button></div></div>
       <div class="editor-page" data-editor-page="1" hidden><h2>¿Cómo te encuentran?</h2><p class="muted">Elige solo los canales que quieras mostrar públicamente. Puedes dejarlos vacíos.</p>
-        ${input('whatsapp','WhatsApp con código de país, solo números',profile.whatsapp,'5215512345678')}
-        <label class="editor-field"><span>Saludo rápido · usa {nombre} y {lugar}</span><textarea id="whatsappGreeting" maxlength="240">${esc(profile.whatsappGreeting || example.whatsappGreeting)}</textarea></label>
-        ${input('email','Email',profile.email)}${input('instagram','Usuario de Instagram',profile.instagram)}
-        ${input('linkedin','URL pública de LinkedIn',profile.linkedin)}${input('x','Usuario de X',profile.x)}${input('github','GitHub público (opcional)',profile.github,'usuario')}
+        ${input('whatsapp','WhatsApp con código de país, solo números',editorProfile.whatsapp,'5215512345678')}
+        <label class="editor-field"><span>Saludo rápido · usa {nombre} y {lugar}</span><textarea id="whatsappGreeting" maxlength="240">${esc(editorProfile.whatsappGreeting || example.whatsappGreeting)}</textarea></label>
+        ${input('email','Email',editorProfile.email)}${input('instagram','Usuario de Instagram',editorProfile.instagram)}
+        ${input('linkedin','URL pública de LinkedIn',editorProfile.linkedin)}${input('x','Usuario de X',editorProfile.x)}${input('github','GitHub público (opcional)',editorProfile.github,'usuario')}
         <div class="editor-actions"><button id="editor-back" class="secondary" type="button">Volver</button><button type="submit" class="primary">${configured ? 'Publicar perfil' : 'Guardar vista previa'}</button></div></div>
       <p id="profile-status" role="status"></p><button id="signout" class="text-button" type="button" ${user ? '' : 'hidden'}>Salir de Google</button>
     </form></section>
@@ -226,7 +245,7 @@ function render() {
 }
 
 async function refreshSharingCodes() {
-  for (const [selector, url] of [['#workshop-qr', `${location.origin}/`], ['#profile-qr', slug ? `${location.origin}/?p=${encodeURIComponent(slug)}` : ''], ['#profile-qr-public', slug ? `${location.origin}/?p=${encodeURIComponent(slug)}` : '']]) {
+  for (const [selector, url] of [['#workshop-qr', `${location.origin}/`], ['#profile-qr', $('#nfc-url')?.value || ''], ['#profile-qr-public', slug ? `${location.origin}/?p=${encodeURIComponent(slug)}` : '']]) {
     const image = $(selector);
     if (!image || !url) continue;
     try {
@@ -234,7 +253,7 @@ async function refreshSharingCodes() {
       const download = document.createElement('a');
       download.className = 'secondary qr-download';
       download.href = image.src;
-      download.download = selector === '#workshop-qr' ? 'devfest-entrada-qr.png' : `perfil-${slug}-qr.png`;
+      download.download = selector === '#workshop-qr' ? 'devfest-entrada-qr.png' : `perfil-${new URL(url).searchParams.get('p')}-qr.png`;
       download.textContent = 'Descargar QR';
       image.parentElement.append(download);
     }
@@ -291,9 +310,26 @@ function setEditorVisible(visible) {
   if (visible) window.scrollTo(0, 0);
   syncMotion();
 }
+function fillEditorIdentity(data, ownSlug = '', existing = false) {
+  for (const key of ['name','role','intro','interests','offer','seek','whatsapp','whatsappGreeting','email','instagram','linkedin','x','github']) {
+    const field = $('#' + key);
+    if (field) field.value = data[key] || (key === 'whatsappGreeting' ? example.whatsappGreeting : '');
+  }
+  if ($('#slug')) { $('#slug').value = ownSlug; $('#slug').readOnly = existing; }
+}
 function bind() {
-  if ($('#slug') && slug && user?.uid === profile.ownerUid) $('#slug').readOnly = true;
-  const openEditor = () => { document.querySelector('[data-editor-page="0"]').hidden = false; document.querySelector('[data-editor-page="1"]').hidden = true; setEditorVisible(true); setStoryBeat('identity'); };
+  if ($('#slug') && editorIdentity({ viewed: profile, viewedSlug: slug, userUid: user?.uid, own: myProfile, ownSlug: mySlug, empty: example }).existing) $('#slug').readOnly = true;
+  const openEditor = async () => {
+    if (configured && user && slug && profile.ownerUid !== user.uid) {
+      try {
+        await getOwnProfile();
+        fillEditorIdentity(myProfile || example, mySlug, Boolean(myProfile));
+      } catch { return toast('No pude cargar tu perfil. Revisa la conexión y vuelve a intentarlo.'); }
+    }
+    document.querySelector('[data-editor-page="0"]').hidden = false;
+    document.querySelector('[data-editor-page="1"]').hidden = true;
+    setEditorVisible(true); setStoryBeat('identity');
+  };
   $('#onboarding-form').onsubmit = e => {
     e.preventDefault();
     const name = $('#onboard-name').value.trim();
@@ -529,7 +565,7 @@ async function shareMedia() {
 async function getOwnProfile() {
   if (!user || !db) return null;
   const matches = await getDocs(query(collection(db, 'profiles'), where('ownerUid', '==', user.uid), limit(1)));
-  if (matches.empty) return null;
+  if (matches.empty) { mySlug = ''; myProfile = null; return null; }
   const own = matches.docs[0];
   mySlug = own.id; myProfile = own.data();
   return myProfile;
