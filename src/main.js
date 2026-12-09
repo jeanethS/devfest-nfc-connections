@@ -1,0 +1,439 @@
+import { initializeApp } from 'firebase/app';
+import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
+import { getFirestore, doc, getDoc, setDoc, collection, query, where, limit, getDocs, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import { getAI, getGenerativeModel, GoogleAIBackend } from 'firebase/ai';
+import { startMotion, setStoryBeat, syncMotion, burst } from './motion.js';
+import { publicGithub, commonGround, conversationIdeas } from './connection-agent.js';
+import './style.css';
+
+const env = import.meta.env;
+const configured = Boolean(env.VITE_FIREBASE_API_KEY && env.VITE_FIREBASE_PROJECT_ID && env.VITE_FIREBASE_APP_ID);
+const example = {
+  name: 'Jeaneth', role: 'Software Engineer · comunidad tech',
+  intro: 'Me gustan las ideas que conectan tecnología con personas. ¿Qué podríamos construir después de conocernos?',
+  interests: 'IA, comunidades tech, hardware, futuros posibles', github: 'jeanethS',
+  whatsapp: '', whatsappGreeting: 'Hola {nombre}, escaneé tu NFC en {lugar}. Me gustaría seguir en contacto :)',
+  email: '', instagram: '', linkedin: '', x: ''
+};
+const $ = selector => document.querySelector(selector);
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const input = (id, label, value = '', hint = '') => `<label class="editor-field"><span>${label}</span><input id="${id}" value="${esc(value)}" ${hint ? `placeholder="${esc(hint)}"` : ''}></label>`;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function localPreview() {
+  try { return JSON.parse(localStorage.getItem('devfest-nfc-preview')) || example; }
+  catch { return example; }
+}
+
+let auth, db, ai, user = null, profile = configured ? example : localPreview();
+let photo = null, audio = null, recorder = null, scene = 'profile', question = 0, message = '', switching = false;
+let myProfile = null, mySlug = '', matchEvidence = null, matchQuestions = [], matchBusy = false;
+let slug = new URLSearchParams(location.search).get('p') || '';
+let profileLoaded = !slug || !configured;
+const appEl = document.getElementById('app');
+const transition = document.getElementById('transition');
+const boot = document.getElementById('boot');
+startMotion(document.getElementById('field'));
+setStoryBeat('boot', 0);
+
+function endBoot() { if (boot.classList.contains('done')) return; boot.classList.add('done'); boot.setAttribute('aria-hidden', 'true'); setStoryBeat('profile', .3); setTimeout(() => { boot.hidden = true; syncMotion(); }, 620); }
+document.getElementById('skip-boot').onclick = endBoot;
+setTimeout(() => { if (profileLoaded) endBoot(); }, reducedMotion.matches ? 250 : 2650);
+setTimeout(endBoot, 4500);
+
+if (configured) {
+  const app = initializeApp({
+    apiKey: env.VITE_FIREBASE_API_KEY, authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
+    projectId: env.VITE_FIREBASE_PROJECT_ID, appId: env.VITE_FIREBASE_APP_ID,
+    messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID
+  });
+  if (env.VITE_APPCHECK_SITE_KEY) {
+    initializeAppCheck(app, {
+      provider: new ReCaptchaEnterpriseProvider(env.VITE_APPCHECK_SITE_KEY),
+      isTokenAutoRefreshEnabled: true
+    });
+    ai = getAI(app, { backend: new GoogleAIBackend() });
+  }
+  auth = getAuth(app); db = getFirestore(app);
+  onAuthStateChanged(auth, current => {
+    user = current;
+    if ($('#editor')?.open) {
+      $('#signin').textContent = current ? `Conectada como ${current.email || 'Google'}` : 'Entrar con Google';
+      $('#signout').hidden = !current;
+    } else render();
+  });
+}
+
+function toast(text) {
+  const target = $('#toast');
+  if (!target) return;
+  target.textContent = text; target.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { if (target) target.hidden = true; }, 6000);
+}
+function cleanHandle(value) { return (value || '').trim().replace(/^@/, ''); }
+function publicSearchLinks(person) {
+  const links = [];
+  const linkedin = safeLinkedIn(person.linkedin);
+  if (linkedin) {
+    const path = new URL(linkedin).pathname.replace(/^\/+|\/+$/g, '');
+    if (path) links.push(['Buscar titulares de LinkedIn', `"${path}" site:linkedin.com`]);
+  }
+  if (person.instagram) links.push(['Buscar publicaciones públicas de Instagram', `"${cleanHandle(person.instagram)}" site:instagram.com`]);
+  if (person.name && person.name !== 'Tú') links.push(['Buscar artículos y charlas', `"${person.name}" ${person.role || ''} tecnología`]);
+  return links.map(([label, search]) => `<a href="https://www.google.com/search?q=${encodeURIComponent(search)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`).join('');
+}
+function calendarFollowup(name) {
+  const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
+  const after = new Date(tomorrow); after.setDate(after.getDate() + 1);
+  const day = date => `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`;
+  const params = new URLSearchParams({ action: 'TEMPLATE', text: `Retomar la conversación con ${name}`, dates: `${day(tomorrow)}/${day(after)}`, details: `Recordar la conversación con ${name} después de DevFest y escribirle por el canal que eligió compartir.` });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+function textFallback(name, where, detail) {
+  return `Hola ${profile.name}, soy ${name}. Nos conocimos en ${where}${detail ? ` y hablamos de ${detail}` : ''}. Me encantó conectar contigo. ¿Seguimos la conversación?`;
+}
+function quickGreeting(where = 'DevFest') {
+  const template = profile.whatsappGreeting || example.whatsappGreeting;
+  return template.replaceAll('{nombre}', profile.name).replaceAll('{lugar}', where || 'DevFest');
+}
+function safeLinkedIn(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && (url.hostname === 'linkedin.com' || url.hostname.endsWith('.linkedin.com')) ? url.href : null;
+  } catch { return null; }
+}
+function publicContactLinks() {
+  const where = $('#where')?.value.trim() || 'DevFest';
+  const links = [];
+  if (profile.whatsapp) links.push(['WhatsApp', `https://wa.me/${profile.whatsapp}?text=${encodeURIComponent(quickGreeting(where))}`]);
+  if (profile.email) links.push(['Email', `mailto:${encodeURIComponent(profile.email)}?subject=${encodeURIComponent('Hola desde DevFest')}&body=${encodeURIComponent(quickGreeting(where))}`]);
+  if (profile.instagram) links.push(['Instagram', `https://www.instagram.com/${encodeURIComponent(cleanHandle(profile.instagram))}/`]);
+  if (safeLinkedIn(profile.linkedin)) links.push(['LinkedIn', safeLinkedIn(profile.linkedin)]);
+  if (profile.x) links.push(['X', `https://x.com/${encodeURIComponent(cleanHandle(profile.x))}`]);
+  if (profile.github) links.push(['GitHub', `https://github.com/${encodeURIComponent(cleanHandle(profile.github))}`]);
+  return links;
+}
+function linkMarkup(links) {
+  return links.map(([label, url]) => `<a class="channel-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`).join('');
+}
+
+function render() {
+  const ownerLabel = user ? 'Editar mi perfil' : 'Crear mi perfil';
+  appEl.innerHTML = `
+    <header class="site-header"><a class="brand" href="#" id="home"><span class="brand-mark" aria-hidden="true">✳</span> DEVFEST / NFC CONNECTION</a>
+      <div class="header-right"><span class="header-index">UNA CONEXIÓN QUE CONTINÚA / 001</span><button id="open-graph" class="header-button" type="button">Mi constelación</button><button id="edit" class="header-button" type="button">${ownerLabel}</button></div></header>
+    <main class="journey">
+      <section id="profile-scene" class="scene scene-profile" aria-labelledby="profile-title">
+        <div class="profile-content">
+          <span class="eyebrow">ENCONTRASTE UNA SEÑAL</span>
+          <h1 id="profile-title" class="profile-title" tabindex="-1">Hola, soy<br><em>${esc(profile.name)}</em>.</h1>
+          <p class="role">${esc(profile.role)}</p><p class="intro">${esc(profile.intro)}</p>
+          <div class="scene-actions"><button id="discover" class="primary" type="button">¿Qué tenemos en común? ✳</button><button id="start" class="secondary" type="button">Dejar un mensaje</button>
+            ${!slug ? '<button id="create-inline" class="secondary" type="button">Crear mi perfil NFC</button>' : ''}</div>
+          <div class="direct-contact"><p class="mini-label">O ELIGE UN CANAL DIRECTO</p><div id="quick-channels" class="channel-list">${linkMarkup(publicContactLinks()) || '<span class="help">Los canales aparecerán cuando se publique el perfil.</span>'}</div></div>
+        </div><span class="scene-counter">MUEVE TU CURSOR · LA CONEXIÓN RESPONDE</span>
+      </section>
+      <section id="match-scene" class="scene scene-match" aria-labelledby="match-title" hidden>
+        <div class="match-content"><span class="eyebrow">DOS SEÑALES / UN PUNTO DE PARTIDA</span><h2 id="match-title" class="message-title" tabindex="-1">Hablemos de<br><em>lo que nos une.</em></h2><p class="question-description">Estas pistas vienen de lo que ambas personas eligieron compartir. Úsalas para empezar la charla que ya está sucediendo.</p><div id="match-results" class="match-results" role="status">Buscando señales en común…</div><div class="scene-actions"><button id="match-save" class="primary" type="button">Recordar este encuentro ✳</button><button id="match-message" class="secondary" type="button">Escribir después</button><button id="match-back" class="text-button" type="button">← Volver al perfil</button></div><small class="help">El agente propone preguntas, no deduce amistad ni analiza cuentas privadas. La otra persona confirma antes de que el encuentro aparezca en el grafo.</small></div>
+      </section>
+      <section id="encounter-scene" class="scene scene-encounter" aria-label="Recordemos el encuentro" hidden>
+        <div class="scene-topline"><span class="eyebrow">EL ENCUENTRO / <span id="step-count">01</span> DE 03</span><div id="progress" class="progress" aria-label="Progreso de preguntas"><span></span><span></span><span></span></div></div>
+        <div class="question" data-question="0"><h2 class="question-title">Primero,<br><em>¿cómo te llamas?</em></h2><p class="question-description">Toda buena conexión empieza por un nombre.</p>
+          <label class="answer-label" for="visitor">Tu nombre</label><input id="visitor" class="answer" maxlength="80" autocomplete="name" placeholder="Escribe tu nombre"></div>
+        <div class="question" data-question="1" hidden><h2 class="question-title">¿Dónde nos<br><em>conocimos?</em></h2><p class="question-description">Una charla, un taller, un stand… ubica el momento.</p>
+          <label class="answer-label" for="where">El lugar o evento</label><input id="where" class="answer" maxlength="120" value="DevFest" placeholder="¿En dónde fue?"></div>
+        <div class="question" data-question="2" hidden><h2 class="question-title">¿Qué vale la pena<br><em>recordar?</em></h2><p class="question-description">Una idea, pregunta o detalle de la conversación. Puedes dejarlo vacío.</p>
+          <label class="answer-label" for="detail">De qué hablamos (opcional)</label><textarea id="detail" class="answer" maxlength="500" placeholder="Esa idea que no quieres perder…"></textarea>
+          <div class="attachments"><label class="upload">＋ Añadir foto<input id="photo" type="file" accept="image/*" capture="environment" hidden></label><button id="record" class="upload" type="button">◉ Grabar audio</button></div>
+          <span id="media-status" class="help">La foto y el audio se quedan en tu teléfono hasta que elijas compartirlos.</span></div>
+        <div class="question-actions"><button id="back" class="secondary" type="button">Volver</button><button id="next" class="primary" type="button">Continuar <span aria-hidden="true">✳</span></button><button id="simple" class="secondary" type="button" hidden>Mensaje sencillo</button></div>
+      </section>
+      <section id="message-scene" class="scene scene-message" aria-labelledby="message-title" hidden>
+        <span class="eyebrow">LA CONEXIÓN ESTÁ LISTA / 04</span><h2 id="message-title" class="message-title" tabindex="-1">Tu mensaje,<br><em>a tu manera.</em></h2>
+        <p class="question-description">Este es solo un borrador. Hazlo sonar como tú antes de compartirlo.</p>
+        <div class="message-body"><label class="answer-label" for="message">Edita tu mensaje</label><textarea id="message" class="answer" maxlength="900" rows="5">${esc(message)}</textarea>
+          <div class="message-controls"><button id="copy" class="secondary" type="button">Copiar mensaje</button><button id="share" class="secondary" type="button">Compartir foto o audio</button></div></div>
+        <div class="message-channels"><p class="mini-label">ELIGE CÓMO CONTINUAR</p><div id="channels" class="channel-list"></div><small class="help">WhatsApp y email abren un texto preparado. Las redes abren el perfil; pega allí tu mensaje. Nada se envía automáticamente.</small></div>
+        <div class="question-actions"><button id="edit-answers" class="text-button" type="button">← Editar lo que conté</button></div>
+      </section>
+      <section id="ending-scene" class="scene scene-ending" aria-labelledby="ending-title" hidden>
+        <div class="ending-content"><span class="eyebrow">LA SEÑAL ENCONTRÓ SU CAMINO / 05</span><h2 id="ending-title" class="message-title" tabindex="-1">Un encuentro.<br><em>Una conexión que continúa.</em></h2><p>La mariposa llevó tus palabras; ahora el siguiente paso es tuyo. Puedes volver a tu mensaje o comenzar otra historia.</p><div class="scene-actions"><button id="review-message" class="primary" type="button">Ver mi mensaje ✳</button><button id="restart" class="secondary" type="button">Volver al inicio</button></div><small class="help">Tu foto y audio solo se comparten si tú eliges enviarlos desde tu teléfono.</small></div>
+      </section>
+    </main>
+    <footer class="site-footer"><span>HECHO PARA ENCUENTROS CON INTENCIÓN</span><span>FIREBASE · NFC · GEMINI</span></footer>
+    <p id="toast" class="toast status" role="status" hidden></p>
+    <dialog id="editor" aria-label="Crear o editar perfil NFC"><form id="profile-form"><div class="dialog-head"><span class="eyebrow">TU IDENTIDAD DIGITAL</span><button id="close" type="button" aria-label="Cerrar">×</button></div>
+      <div class="editor-page" data-editor-page="0"><h2>Hazlo tuyo.</h2><p class="muted">${configured ? 'Inicia sesión con Google para publicar tu perfil y obtener una URL estable para tu NFC.' : 'Vista previa local: tus cambios solo se verán en este navegador.'}</p>
+        ${configured ? `<button id="signin" class="secondary" type="button">${user ? `Conectada como ${esc(user.email || 'Google')}` : 'Entrar con Google'}</button>` : ''}
+        ${configured ? input('slug','URL corta (3–32 letras, números o guiones)',slug,'ej. jeaneth-devfest') : ''}
+        ${input('name','Nombre',profile.name)}${input('role','A qué te dedicas',profile.role)}
+        <label class="editor-field"><span>Tu intro</span><textarea id="intro" maxlength="300">${esc(profile.intro)}</textarea></label>
+        <label class="editor-field"><span>Temas de los que te gustaría conversar · separados por comas</span><textarea id="interests" maxlength="240" placeholder="IA, diseño, música, comunidades…">${esc(profile.interests || '')}</textarea></label>
+        <div class="editor-actions"><button id="editor-next" class="primary" type="button">Elegir canales</button></div></div>
+      <div class="editor-page" data-editor-page="1" hidden><h2>¿Cómo te encuentran?</h2><p class="muted">Elige solo los canales que quieras mostrar públicamente. Puedes dejarlos vacíos.</p>
+        ${input('whatsapp','WhatsApp con código de país, solo números',profile.whatsapp,'5215512345678')}
+        <label class="editor-field"><span>Saludo rápido · usa {nombre} y {lugar}</span><textarea id="whatsappGreeting" maxlength="240">${esc(profile.whatsappGreeting || example.whatsappGreeting)}</textarea></label>
+        ${input('email','Email',profile.email)}${input('instagram','Usuario de Instagram',profile.instagram)}
+        ${input('linkedin','URL pública de LinkedIn',profile.linkedin)}${input('x','Usuario de X',profile.x)}${input('github','GitHub público (opcional)',profile.github,'usuario')}
+        <div class="editor-actions"><button id="editor-back" class="secondary" type="button">Volver</button><button type="submit" class="primary">${configured ? 'Publicar perfil' : 'Guardar vista previa'}</button></div></div>
+      <p id="profile-status" role="status"></p><button id="signout" class="text-button" type="button" ${user ? '' : 'hidden'}>Salir de Google</button>
+    </form></dialog>
+    <dialog id="quick-match" aria-label="Tu señal para encontrar coincidencias"><form id="quick-match-form"><div class="dialog-head"><span class="eyebrow">TU SEÑAL</span><button id="quick-close" type="button" aria-label="Cerrar">×</button></div><h2>¿Qué te mueve?</h2><p class="muted">Tu señal rápida no se guarda en Firestore ni se comparte con la otra persona. Si eliges continuar, tus temas y los repos públicos consultados se usan para pedir preguntas a Gemini; el usuario de GitHub se consulta en GitHub.</p>${input('quick-name','Tu nombre','','Tu nombre')}<label class="editor-field"><span>Intereses · separados por comas</span><textarea id="quick-interests" maxlength="240" placeholder="IA, música, startups…"></textarea></label>${input('quick-github','GitHub público (opcional)','','usuario')}<div class="editor-actions"><button type="submit" class="primary">Encontrar coincidencias</button></div></form></dialog>
+    <dialog id="graph-dialog" aria-label="Mi constelación"><div class="dialog-head"><span class="eyebrow">MIS CONEXIONES CONFIRMADAS</span><button id="graph-close" type="button" aria-label="Cerrar">×</button></div><h2>Mi constelación.</h2><p class="muted">Cada línea representa un encuentro que las dos personas confirmaron. Las solicitudes pendientes solo las ven sus participantes.</p><div id="graph-content" role="status"></div></dialog>`;
+  bind();
+  showScene(scene, false);
+  setQuestion(question, false);
+  if (message) refreshChannels();
+}
+
+function showScene(next, focus = true) {
+  scene = next; document.body.dataset.scene = next;
+  for (const name of ['profile', 'match', 'encounter', 'message', 'ending']) {
+    const section = $('#' + name + '-scene');
+    section.hidden = name !== next;
+  }
+  burst(next === 'message' ? 1.6 : 1);
+  if (focus) $('#' + (next === 'profile' ? 'profile-title' : next === 'match' ? 'match-title' : next === 'message' ? 'message-title' : next === 'ending' ? 'ending-title' : question === 0 ? 'visitor' : question === 1 ? 'where' : 'detail'))?.focus({ preventScroll: true });
+}
+function setQuestion(index, focus = true) {
+  question = index;
+  document.querySelectorAll('.question').forEach((node, i) => { node.hidden = i !== index; });
+  document.querySelectorAll('#progress span').forEach((node, i) => node.classList.toggle('active', i <= index));
+  $('#step-count').textContent = String(index + 1).padStart(2, '0');
+  $('#next').innerHTML = index === 2 ? '✳ Crear mensaje con Gemini' : 'Continuar <span aria-hidden="true">✳</span>';
+  $('#simple').hidden = index !== 2;
+  if (focus) $('#' + ['visitor','where','detail'][index]).focus({ preventScroll: true });
+}
+const beatDescription = {
+  depart: 'La mariposa sale a buscar una nueva historia.',
+  hop: 'Un recuerdo más viaja con la mariposa.',
+  compose: 'Las palabras toman forma mientras la mariposa se acerca a la mano.',
+  union: 'Dos manos se encuentran y el vínculo toma forma.',
+  return: 'El camino sigue abierto.'
+};
+async function withTransition(label, action, beat = 'hop') {
+  if (switching) return;
+  switching = true;
+  document.body.classList.add('connecting');
+  $('#transition-label').textContent = label;
+  $('#transition-description').textContent = beatDescription[beat] || beatDescription.hop;
+  transition.dataset.beat = beat;
+  transition.classList.add('show'); transition.setAttribute('aria-hidden','false');
+  setStoryBeat(beat, 1.4); syncMotion();
+  try { await sleep(reducedMotion.matches ? 20 : 1150); await action(); await sleep(reducedMotion.matches ? 0 : 260); }
+  finally { transition.classList.remove('show'); transition.setAttribute('aria-hidden','true'); document.body.classList.remove('connecting'); switching = false; setStoryBeat(scene === 'ending' ? 'ending' : 'profile', .3); syncMotion(); }
+}
+function bind() {
+  const openEditor = () => { document.querySelector('[data-editor-page="0"]').hidden = false; document.querySelector('[data-editor-page="1"]').hidden = true; $('#editor').showModal(); };
+  $('#home').onclick = e => { e.preventDefault(); withTransition('VOLVIENDO AL INICIO', () => showScene('profile'), 'return'); };
+  $('#discover').onclick = discover;
+  $('#match-back').onclick = () => withTransition('VOLVIENDO AL PERFIL', () => showScene('profile'), 'return');
+  $('#match-message').onclick = () => withTransition('LLEVANDO LA CONVERSACIÓN', () => { showScene('encounter', false); setQuestion(0); }, 'depart');
+  $('#match-save').onclick = saveEncounter;
+  $('#quick-close').onclick = () => $('#quick-match').close();
+  $('#quick-match-form').onsubmit = e => { e.preventDefault(); myProfile = { name: $('#quick-name').value.trim() || 'Tú', interests: $('#quick-interests').value.trim(), github: $('#quick-github').value.trim(), intro: '' }; $('#quick-match').close(); analyzeMatch(myProfile); };
+  $('#open-graph').onclick = openGraph;
+  $('#graph-close').onclick = () => $('#graph-dialog').close();
+  $('#graph-content').onclick = e => { const id = e.target.closest('[data-confirm]')?.dataset.confirm; if (id) confirmEncounter(id); };
+  $('#edit').onclick = openEditor;
+  $('#create-inline')?.addEventListener('click', openEditor);
+  $('#close').onclick = () => $('#editor').close();
+  $('#editor-next').onclick = () => { document.querySelector('[data-editor-page="0"]').hidden = true; document.querySelector('[data-editor-page="1"]').hidden = false; $('#whatsapp').focus(); };
+  $('#editor-back').onclick = () => { document.querySelector('[data-editor-page="1"]').hidden = true; document.querySelector('[data-editor-page="0"]').hidden = false; $('#name').focus(); };
+  if (configured) $('#signin').onclick = async () => {
+    if (user) return;
+    try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+    catch (e) { $('#profile-status').textContent = `No se pudo iniciar sesión: ${e.message}`; }
+  };
+  $('#signout').onclick = async () => { await signOut(auth); $('#editor').close(); };
+  $('#profile-form').onsubmit = saveProfile;
+  $('#start').onclick = () => withTransition('ABRIENDO EL ENCUENTRO', () => { showScene('encounter', false); setQuestion(0); }, 'depart');
+  $('#back').onclick = () => question === 0
+    ? withTransition('VOLVIENDO AL PERFIL', () => showScene('profile'), 'return')
+    : withTransition('REGRESANDO AL MOMENTO', () => setQuestion(question - 1), 'return');
+  $('#next').onclick = () => {
+    if (question === 0 && !$('#visitor').value.trim()) { toast('Escribe tu nombre para continuar.'); $('#visitor').focus(); return; }
+    if (question < 2) withTransition(['¿DÓNDE FUE?', '¿QUÉ RECUERDAS?'][question], () => setQuestion(question + 1));
+    else generate();
+  };
+  $('#simple').onclick = () => withTransition('UNIENDO LOS RECUERDOS', () => showMessage(textFallback($('#visitor').value.trim(), $('#where').value.trim() || 'DevFest', $('#detail').value.trim())), 'compose');
+  $('#photo').onchange = e => { photo = e.target.files[0] || null; $('#media-status').textContent = photo ? `Foto lista: ${photo.name}. Solo se compartirá si tú eliges hacerlo.` : 'La foto y el audio se quedan en tu teléfono hasta que elijas compartirlos.'; };
+  $('#record').onclick = toggleRecord;
+  $('#message').oninput = () => { message = $('#message').value; refreshChannels(); };
+  $('#copy').onclick = async () => { try { await navigator.clipboard.writeText($('#message').value); await withTransition('EL VÍNCULO TOMA FORMA', () => showScene('ending'), 'union'); toast('Mensaje copiado.'); } catch { toast('Selecciona y copia el texto manualmente.'); } };
+  $('#share').onclick = shareMedia;
+  $('#edit-answers').onclick = () => withTransition('VOLVIENDO A LA HISTORIA', () => { showScene('encounter', false); setQuestion(2); }, 'return');
+  $('#channels').addEventListener('click', e => { if (e.target.closest('a.channel-link')) withTransition('EL VÍNCULO TOMA FORMA', () => showScene('ending'), 'union'); });
+  $('#review-message').onclick = () => withTransition('VOLVIENDO AL MENSAJE', () => showScene('message'), 'return');
+  $('#restart').onclick = () => withTransition('UNA NUEVA HISTORIA', () => { showScene('profile'); }, 'return');
+}
+async function loadProfile() {
+  if (!slug || !db) { profileLoaded = true; return; }
+  let error = '';
+  try {
+    const snapshot = await getDoc(doc(db, 'profiles', slug));
+    if (snapshot.exists()) profile = snapshot.data();
+    else { profile = example; error = 'Ese perfil aún no está publicado.'; }
+  } catch { error = 'No se pudo cargar el perfil. Comprueba la conexión.'; }
+  render();
+  profileLoaded = true;
+  if (error) toast(error);
+  if (performance.now() > (reducedMotion.matches ? 250 : 2650)) endBoot();
+}
+async function saveProfile(e) {
+  e.preventDefault();
+  const status = $('#profile-status');
+  if (configured && !user) return status.textContent = 'Inicia sesión con Google para publicar.';
+  const nextSlug = configured ? $('#slug').value.trim().toLowerCase() : '';
+  if (configured && !/^[a-z0-9-]{3,32}$/.test(nextSlug)) return status.textContent = 'Usa 3–32 letras minúsculas, números o guiones.';
+  const data = Object.fromEntries(['name','role','intro','interests','whatsapp','whatsappGreeting','email','instagram','linkedin','x','github'].map(key => [key, $('#' + key).value.trim()]));
+  if (!data.name || data.name.length > 80) return status.textContent = 'Escribe un nombre de hasta 80 caracteres.';
+  if (data.whatsapp && !/^\d{8,20}$/.test(data.whatsapp)) return status.textContent = 'WhatsApp debe tener de 8 a 20 dígitos, incluido el código de país.';
+  if (data.linkedin && !safeLinkedIn(data.linkedin)) return status.textContent = 'Usa una URL https://linkedin.com/…';
+  if (data.github && !/^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i.test(cleanHandle(data.github))) return status.textContent = 'Escribe un usuario público de GitHub válido.';
+  if (!configured) {
+    try { localStorage.setItem('devfest-nfc-preview', JSON.stringify(data)); }
+    catch { return status.textContent = 'Este navegador no permite guardar la vista previa.'; }
+    profile = data; $('#editor').close(); render(); toast('Vista previa guardada en este navegador. Configura Firebase antes de escribir la URL en tu NFC.');
+    return;
+  }
+  try {
+    status.textContent = 'Publicando…';
+    await setDoc(doc(db, 'profiles', nextSlug), { ...data, ownerUid: user.uid });
+    profile = data; slug = nextSlug; history.replaceState(null, '', `/?p=${encodeURIComponent(slug)}`);
+    $('#editor').close(); render(); toast(`Perfil publicado. URL: ${location.href} · Escríbela en tu NFC.`);
+  } catch (error) { status.textContent = `No se pudo publicar. Si la URL ya pertenece a alguien más, elige otra. (${error.code || error.message})`; }
+}
+async function toggleRecord() {
+  if (recorder?.state === 'recording') { recorder.stop(); $('#record').textContent = '◉ Grabar audio'; return; }
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast('Este navegador no permite grabar audio.');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const chunks = []; recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = e => chunks.push(e.data);
+    recorder.onstop = () => { audio = new File([new Blob(chunks, { type: recorder.mimeType })], 'encuentro.webm', { type: recorder.mimeType }); stream.getTracks().forEach(t => t.stop()); $('#media-status').textContent = 'Audio listo. Decide si quieres compartirlo desde tu teléfono.'; };
+    recorder.start(); $('#record').textContent = '■ Detener grabación';
+    setTimeout(() => { if (recorder?.state === 'recording') recorder.stop(); const button = $('#record'); if (button) button.textContent = '◉ Grabar audio'; }, 20000);
+  } catch { toast('No se concedió acceso al micrófono.'); }
+}
+async function generate() {
+  const name = $('#visitor').value.trim(), where = $('#where').value.trim() || 'DevFest', detail = $('#detail').value.trim();
+  if (!name) return toast('Escribe tu nombre para personalizar el mensaje.');
+  if (!ai) return toast('Gemini aún no está configurado. Usa el mensaje sencillo mientras tanto.');
+  const button = $('#next'); button.disabled = true;
+  try {
+    await withTransition('ESCRIBIENDO TU MENSAJE', async () => {
+      const model = getGenerativeModel(ai, { model: env.VITE_GEMINI_MODEL || 'gemini-3.5-flash-lite' });
+      const prompt = `Escribe SOLO un mensaje breve en español (máximo 75 palabras), cálido y específico, de ${name} para ${profile.name}. Se conocieron en ${where}. ${detail ? `Hablaron de: ${detail}.` : ''} Contexto público de ${profile.name}: ${profile.role}; ${profile.intro}. Quien escribe es ${name}, la persona que escaneó el NFC. Invita a continuar una conversación concreta. No inventes hechos, promesas ni contactos. No incluyas datos privados adicionales ni enlaces. Tono humano, sin clichés de networking.`;
+      const result = await model.generateContent(prompt);
+      showMessage(result.response.text().trim());
+    }, 'compose');
+  } catch (e) { toast(`Gemini no respondió (${e.code || e.message}). Puedes usar el mensaje sencillo.`); }
+  finally { button.disabled = false; }
+}
+function showMessage(value) { message = value; $('#message').value = value; refreshChannels(); showScene('message'); }
+function refreshChannels() {
+  const value = $('#message').value, links = [];
+  if (profile.whatsapp) links.push(['WhatsApp', `https://wa.me/${profile.whatsapp}?text=${encodeURIComponent(value)}`]);
+  if (profile.email) links.push(['Email', `mailto:${encodeURIComponent(profile.email)}?subject=${encodeURIComponent('Seguimos en contacto · DevFest')}&body=${encodeURIComponent(value)}`]);
+  if (profile.instagram) links.push(['Instagram', `https://www.instagram.com/${encodeURIComponent(cleanHandle(profile.instagram))}/`]);
+  if (safeLinkedIn(profile.linkedin)) links.push(['LinkedIn', safeLinkedIn(profile.linkedin)]);
+  if (profile.x) links.push(['X', `https://x.com/${encodeURIComponent(cleanHandle(profile.x))}`]);
+  $('#channels').innerHTML = links.length ? linkMarkup(links) : '<span class="help">La persona aún no configuró canales. Puedes copiar el mensaje.</span>';
+}
+async function shareMedia() {
+  const files = [photo, audio].filter(Boolean);
+  if (!files.length) return toast('Primero agrega una foto o un audio.');
+  if (!navigator.canShare?.({ files }) || !navigator.share) return toast('Tu navegador no admite compartir archivos. Puedes usar la app de cámara o audio de tu teléfono.');
+  try { await navigator.share({ files, title: `Encuentro en DevFest con ${profile.name}`, text: $('#message').value }); await withTransition('EL VÍNCULO TOMA FORMA', () => showScene('ending'), 'union'); }
+  catch (e) { if (e.name !== 'AbortError') toast('No se pudo abrir el menú para compartir.'); }
+}
+
+async function getOwnProfile() {
+  if (!user || !db) return null;
+  const matches = await getDocs(query(collection(db, 'profiles'), where('ownerUid', '==', user.uid), limit(1)));
+  if (matches.empty) return null;
+  const own = matches.docs[0];
+  mySlug = own.id; myProfile = own.data();
+  return myProfile;
+}
+
+async function discover() {
+  if (matchBusy) return;
+  if (user && configured) {
+    try { if (await getOwnProfile()) return analyzeMatch(myProfile); }
+    catch { toast('No pude cargar tu perfil; puedes indicar tus intereses para esta conversación.'); }
+  }
+  $('#quick-match').showModal();
+  $('#quick-name').focus();
+}
+
+async function analyzeMatch(mine) {
+  matchBusy = true;
+  showScene('match');
+  const output = $('#match-results');
+  output.textContent = 'Buscando puntos de encuentro…';
+  $('#match-save').hidden = !configured || !slug || !profile.ownerUid;
+  try {
+    const [myRepos, theirRepos] = await Promise.all([publicGithub(mine.github), publicGithub(profile.github)]);
+    matchEvidence = commonGround(mine, profile, myRepos, theirRepos);
+    const hints = matchEvidence.common.length
+      ? `<p class="match-kicker">TEMAS Y TECNOLOGÍAS EN COMÚN</p>${matchEvidence.common.map(topic => `<span class="match-chip">✳ ${esc(topic)}</span>`).join('')}`
+      : `<p class="match-kicker">UN PUENTE ENTRE IDEAS</p><p>${matchEvidence.bridge.length === 2 ? `${esc(mine.name)}: ${esc(matchEvidence.bridge[0])} · ${esc(profile.name)}: ${esc(matchEvidence.bridge[1])}` : 'Todavía no hay intereses suficientes para afirmar una coincidencia. Una pregunta genuina puede abrir la conversación.'}</p>`;
+    const repos = [...myRepos.map(repo => ({ ...repo, person: mine.name })), ...theirRepos.map(repo => ({ ...repo, person: profile.name }))].slice(0, 4);
+    const searches = publicSearchLinks(profile);
+    output.innerHTML = `<div class="affinity-card">${hints}<p class="match-kicker">DE DÓNDE VIENEN ESTAS PISTAS</p><p>${esc(mine.name)}: ${esc(mine.interests || 'sin temas publicados')}<br>${esc(profile.name)}: ${esc(profile.interests || 'sin temas publicados')}</p>${repos.length ? `<p class="match-kicker">GITHUB PÚBLICO</p>${repos.map(repo => `<a href="${esc(repo.url)}" target="_blank" rel="noopener noreferrer">${esc(repo.person)} · ${esc(repo.name)}${repo.language ? ` (${esc(repo.language)})` : ''}</a>`).join('')}` : ''}${searches ? `<p class="match-kicker">EXPLORAR MÁS EN GOOGLE</p>${searches}<small class="help">Busca titulares y artículos públicos. Comprueba que sean de esta persona antes de usarlos para conversar; Gemini todavía no lee estos resultados.</small>` : ''}</div><div class="affinity-card"><p class="match-kicker">PREGUNTAS PARA SEGUIR PLATICANDO</p><p id="question-loading">Gemini está preparando dos posibilidades…</p><div id="match-questions"></div></div>`;
+    matchQuestions = await conversationIdeas(ai, env.VITE_GEMINI_MODEL || 'gemini-3.5-flash-lite', mine, profile, matchEvidence);
+    $('#question-loading')?.remove();
+    const target = $('#match-questions');
+    if (target) target.innerHTML = matchQuestions.map((question, i) => `<p class="conversation-starter"><span>0${i+1}</span> ${esc(question)}</p>`).join('');
+  } catch { output.textContent = 'No pudimos completar el análisis. Prueba con los intereses que compartieron.'; }
+  finally { matchBusy = false; }
+}
+
+async function saveEncounter() {
+  if (!configured || !slug || !profile.ownerUid) return toast('Esta es una demo. Publica un perfil para confirmar encuentros.');
+  if (!user) {
+    toast('Entra con Google y publica tu perfil para que ambas personas puedan confirmar el encuentro.');
+    return;
+  }
+  try {
+    if (!(await getOwnProfile())) return toast('Publica tu propio perfil NFC antes de guardar encuentros en la constelación.');
+    if (user.uid === profile.ownerUid) return toast('Abre el perfil NFC de otra persona para crear un encuentro.');
+    const id = `${user.uid}_${profile.ownerUid}`;
+    await setDoc(doc(db, 'connections', id), {
+      fromUid: user.uid, toUid: profile.ownerUid, participants: [user.uid, profile.ownerUid],
+      fromSlug: mySlug, toSlug: slug, fromName: myProfile.name, toName: profile.name,
+      eventId: 'devfest-2026', status: 'pending', createdAt: serverTimestamp()
+    });
+    $('#match-save').disabled = true;
+    toast(`Encuentro propuesto a ${profile.name}. Aparecerá en ambas constelaciones cuando lo confirme.`);
+  } catch (error) { toast(`No se pudo guardar el encuentro (${error.code || 'revisa la conexión'}).`); }
+}
+
+async function openGraph() {
+  const dialog = $('#graph-dialog'); dialog.showModal();
+  const target = $('#graph-content'); target.textContent = 'Cargando constelación…';
+  if (!user) return target.textContent = 'Entra con Google desde Crear mi perfil para ver tus conexiones.';
+  try {
+    const docs = await getDocs(query(collection(db, 'connections'), where('participants', 'array-contains', user.uid)));
+    const items = docs.docs.map(item => ({ id: item.id, ...item.data() }));
+    const confirmed = items.filter(item => item.status === 'confirmed');
+    const pending = items.filter(item => item.status === 'pending');
+    const centerX = 170, centerY = 140, radius = 95;
+    const nodes = confirmed.slice(0, 16).map((item, i) => ({ x: centerX + Math.cos(i * 2 * Math.PI / Math.max(confirmed.length, 1)) * radius, y: centerY + Math.sin(i * 2 * Math.PI / Math.max(confirmed.length, 1)) * radius, name: item.fromUid === user.uid ? item.toName : item.fromName }));
+    target.innerHTML = `<svg class="constellation" viewBox="0 0 340 280" role="img" aria-label="Tu grafo privado con ${confirmed.length} conexiones confirmadas"><circle cx="${centerX}" cy="${centerY}" r="22" class="graph-self"/>${nodes.map(node => `<line x1="${centerX}" y1="${centerY}" x2="${node.x}" y2="${node.y}" class="graph-line"/><circle cx="${node.x}" cy="${node.y}" r="13" class="graph-node"/><text x="${node.x}" y="${node.y+28}" text-anchor="middle">${esc(node.name.slice(0, 16))}</text>`).join('')}<text x="${centerX}" y="${centerY+5}" text-anchor="middle" class="graph-star">✳</text></svg><p>${confirmed.length} encuentro${confirmed.length === 1 ? '' : 's'} confirmado${confirmed.length === 1 ? '' : 's'}</p>${confirmed.length ? `<h3>Después de la charla</h3>${confirmed.map(item => { const name = item.fromUid === user.uid ? item.toName : item.fromName; return `<div class="pending-connection"><span>${esc(name)}</span><a href="${esc(calendarFollowup(name))}" target="_blank" rel="noopener noreferrer">Recordar mañana en Google Calendar ↗</a></div>`; }).join('')}` : ''}${pending.length ? `<h3>Por confirmar</h3>${pending.map(item => `<div class="pending-connection"><span>${esc(item.fromUid === user.uid ? item.toName : item.fromName)} · DevFest</span>${item.toUid === user.uid ? `<button type="button" class="secondary" data-confirm="${esc(item.id)}">Confirmar encuentro</button>` : '<small>Esperando a la otra persona</small>'}</div>`).join('')}` : ''}<small class="help">Solo ves tus conexiones. Una solicitud pendiente no aparece como línea. El recordatorio se crea solo si tú lo guardas en Calendar.</small>`;
+  } catch (error) { target.textContent = `No se pudo cargar la constelación (${error.code || 'revisa la conexión'}).`; }
+}
+
+async function confirmEncounter(id) {
+  try {
+    await updateDoc(doc(db, 'connections', id), { status: 'confirmed', confirmedAt: serverTimestamp() });
+    await openGraphRefresh();
+  } catch (error) { toast(`No se pudo confirmar (${error.code || 'revisa la conexión'}).`); }
+}
+async function openGraphRefresh() { $('#graph-dialog').close(); await openGraph(); }
+render();
+loadProfile();

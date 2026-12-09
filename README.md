@@ -1,0 +1,56 @@
+# Una conexión que continúa · NFC + Firebase + Gemini
+
+Código abierto para talleres y comunidades. Un tag NFC, sticker, llavero, brazalete o enlace abre un perfil. Dos personas que ya están conversando descubren intereses o tecnologías en común, eligen una pregunta y pueden retomar la charla después del evento. [Demo de Jeaneth](https://devfest-nfc-jeaneth-2026-1207.web.app/).
+
+## Qué incluye
+
+- Perfil público con WhatsApp, email, Instagram, LinkedIn, X y GitHub. Cada persona decide qué mostrar.
+- Intereses declarados y hasta tres repositorios públicos recientes de GitHub por perfil. Gemini sugiere dos preguntas basadas en esos datos; hay preguntas locales cuando no responde.
+- Seguimiento: nombre, contexto del encuentro y un detalle memorable generan un borrador editable. Foto y audio opcionales quedan en el dispositivo; compartirlos requiere una acción de la persona.
+- Encuentros propuestos por una persona y confirmados por la otra. El grafo privado muestra solo encuentros confirmados; Firestore limita lectura y escritura a participantes.
+- Búsquedas en Google para revisar titulares o artículos públicos de los perfiles, y un enlace opcional para crear un recordatorio de seguimiento en Google Calendar. La persona verifica resultados y guarda el recordatorio si le sirve.
+- Escena Three.js de manos, mariposa y portal, con alternativa estática para movimiento reducido o falta de WebGL.
+
+La app **no** importa automáticamente el historial de LinkedIn/Instagram, detecta seguidores ni envía mensajes o follow automáticos. El grafo refleja confirmaciones dentro de la app, no relaciones inferidas de redes sociales.
+Las búsquedas abren Google; sus resultados no se incorporan a Gemini sin revisión. El grounding automático de Gemini con Google Search no está disponible en el nivel gratuito del modelo de esta demo, y la antigua Custom Search JSON API está cerrada a nuevos clientes.
+
+## Prueba local
+
+```bash
+npm ci
+npm run dev
+```
+
+Abre la dirección que muestra Vite. Sin `.env` hay perfil de muestra, coincidencias locales y seguimiento sencillo; no se guardan encuentros ni se publica un perfil propio. No abras `index.html` mediante `file://`.
+
+## Tu propio evento en Firebase
+
+1. Crea un proyecto Firebase y registra una app web. Activa Authentication con Google, Firestore y Hosting.
+2. Para las preguntas y mensajes con IA, configura Firebase AI Logic con Gemini Developer API y App Check con reCAPTCHA Enterprise. Comprueba el modelo y la cuota disponibles para tu proyecto.
+3. Copia `.env.example` a `.env` y sustituye todos los valores. Son datos de configuración pública de Firebase, pero no publiques tokens de depuración ni secretos del servidor. Para localhost con App Check enforced, registra un debug token según [la guía de Firebase](https://firebase.google.com/docs/ai-logic/get-started?platform=web).
+4. Cambia los datos del perfil de ejemplo en `src/main.js`, el nombre del evento en `index.html`, y `devfest-2026` **tanto** en `src/main.js` como en `firestore.rules`. En Authentication, autoriza tu dominio de Hosting.
+5. Instala la CLI de Firebase, inicia sesión y despliega:
+
+   ```bash
+   npm run build
+   firebase login
+   firebase use --add
+   firebase deploy --only firestore:rules,hosting
+   ```
+
+6. Publica dos perfiles desde cuentas distintas, abre el enlace `?p=slug` y comprueba la propuesta y confirmación de un encuentro. Escribe esa URL completa en tu NFC; el chip no necesita datos personales.
+
+El prototipo está diseñado para un proyecto Spark. Las cuotas de Firebase y Gemini se comparten por proyecto y pueden variar; prepara perfiles de respaldo y prueba con el volumen esperado de asistentes. No uses Cloud Functions ni Storage si tu objetivo es seguir en Spark. El perfil de muestra y la identidad visual son intencionalmente de Jeaneth para la demo: hazlos tuyos al bifurcar el repo.
+
+## Participa
+
+Puedes hacer **fork** y adaptar el recorrido a tu evento, o mandar un **pull request** con una mejora reutilizable. Lee [CONTRIBUTING.md](CONTRIBUTING.md) y el [ejercicio del taller](docs/workshop.md). Un aporte valioso mide si las personas volvieron a conversar, no cuántas tarjetas se abrieron.
+
+## Datos y límites
+
+- Los perfiles son públicos: publica solo los canales que quieras compartir. Las pistas de GitHub provienen de repos públicos. La señal rápida no se guarda en Firestore; el nombre, los temas y los repos consultados se incluyen en la solicitud a Gemini cuando está disponible.
+- Las solicitudes de encuentro y el grafo solo son legibles por las dos personas implicadas. Confirmar requiere una cuenta y un perfil de cada parte. No hay detección automática de taps: NFC abre una URL.
+- WhatsApp abre un borrador precargado. La persona decide si lo envía. Instagram, LinkedIn y X se abren como perfiles; no hay API de publicación integrada. Foto y audio no viajan a Gemini ni a Firestore.
+- La consulta pública de GitHub puede quedar limitada sin autenticación. Hay preguntas locales de respaldo. En teléfonos, prueba el inicio de sesión con Google antes del taller.
+
+Licencia: MIT.
