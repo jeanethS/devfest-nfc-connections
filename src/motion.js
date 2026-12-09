@@ -27,7 +27,7 @@ function refresh() {
   const inTransition = transition?.classList.contains('show');
   const inEnding = ending && !ending.hidden;
   const inMatch = match && !match.hidden;
-  const inEditor = editor?.open;
+  const inEditor = editor && !editor.hidden;
   const inOnboarding = onboarding && !onboarding.hidden;
   const target = inBoot ? boot : inTransition ? transition : inEditor ? editor : inEnding ? ending : inMatch ? match : inOnboarding ? onboarding : profile;
   if (host.parentNode !== target) target.append(host);

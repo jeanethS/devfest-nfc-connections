@@ -17,10 +17,16 @@ dialog{width:min(650px,calc(100% - 24px));max-height:min(90svh,850px);overflow:a
 .scene-onboarding .cosmic-stage{grid-area:1 / 2;min-height:360px;background:none;pointer-events:none}
 .scene-onboarding .answer-label:not(:first-child){margin-top:19px}
 .scene-onboarding .answer{font-size:1.05rem;padding:15px 18px}
-#editor{isolation:isolate}
-#editor form{position:relative;z-index:1}
-#editor>.cosmic-stage{position:absolute;right:-15%;top:-50px;width:70%;height:360px;aspect-ratio:auto;opacity:.3;pointer-events:none;background:none;mask-image:radial-gradient(ellipse closest-side,#000 30%,transparent 78%)}
-@media(max-width:740px){.scene-onboarding{grid-template-columns:minmax(0,1fr);align-items:start;gap:0}.scene-onboarding .cosmic-stage{grid-area:1 / 1;height:clamp(180px,27svh,280px);min-height:0;aspect-ratio:auto}.onboarding-content{grid-area:2 / 1;padding-block:0 35px}.scene-onboarding .question-title{font-size:clamp(2.7rem,10vw,4.2rem);margin:14px 0}.scene-onboarding .question-description{margin-bottom:22px}#editor>.cosmic-stage{width:95%;height:250px;top:-40px;right:-25%;opacity:.23}}
+.editor-screen{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,.72fr);gap:clamp(24px,4vw,75px);align-items:start;width:min(100% - 8vw,1280px);min-height:calc(100svh - 115px);margin:0 auto;padding:clamp(20px,5vh,70px) 0 90px;isolation:isolate}
+.editor-screen[hidden]{display:none}
+.editor-screen form{grid-area:1 / 1;position:relative;z-index:1;min-width:0}
+.editor-screen .cosmic-stage{grid-area:1 / 2;position:sticky;top:12vh;width:100%;height:clamp(300px,40vw,620px);aspect-ratio:auto;pointer-events:none;background:none;mask-image:radial-gradient(ellipse at center,#000 48%,transparent 77%)}
+.editor-screen h2{font-family:'Space Grotesk',sans-serif;font-size:clamp(3rem,6vw,6rem);line-height:1.02;letter-spacing:-.06em;margin:38px 0 18px}
+.editor-screen .muted{font-size:1.1rem;max-width:620px}
+.editor-screen .editor-field{margin:23px 0}
+.editor-screen .editor-field input,.editor-screen .editor-field textarea{padding:17px 19px;border-radius:16px}
+body[data-editor="open"] .journey,body[data-editor="open"] .site-footer{display:none}
+@media(max-width:740px){.scene-onboarding{grid-template-columns:minmax(0,1fr);align-items:start;gap:0}.scene-onboarding .cosmic-stage{grid-area:1 / 1;height:clamp(180px,27svh,280px);min-height:0;aspect-ratio:auto}.onboarding-content{grid-area:2 / 1;padding-block:0 35px}.scene-onboarding .question-title{font-size:clamp(2.7rem,10vw,4.2rem);margin:14px 0}.scene-onboarding .question-description{margin-bottom:22px}.editor-screen{grid-template-columns:minmax(0,1fr);gap:0;width:calc(100% - 40px);padding-top:0}.editor-screen .cosmic-stage{grid-area:1 / 1;position:relative;top:0;height:clamp(185px,28svh,290px);min-width:0}.editor-screen form{grid-area:2 / 1}.editor-screen h2{margin:16px 0;font-size:clamp(2.9rem,11vw,4.7rem)}.editor-screen .muted{font-size:.96rem}}
 /* Keep the portrait in its own grid cell at every viewport size. */
 #field {
   position: fixed;

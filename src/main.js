@@ -67,7 +67,7 @@ if (configured) {
   auth = getAuth(app); db = getFirestore(app);
   onAuthStateChanged(auth, current => {
     user = current;
-    if ($('#editor')?.open) {
+    if ($('#editor') && !$('#editor').hidden) {
       $('#signin').textContent = current ? `Conectada como ${current.email || 'Google'}` : 'Entrar con Google';
       $('#signout').hidden = !current;
       const stationButton = $('#open-station');
@@ -194,7 +194,7 @@ function render() {
     </main>
     <footer class="site-footer"><span>HECHO PARA ENCUENTROS CON INTENCIÓN</span><span>FIREBASE · NFC · GEMINI</span></footer>
     <p id="toast" class="toast status" role="status" hidden></p>
-    <dialog id="editor" aria-label="Crear o editar perfil NFC"><form id="profile-form"><div class="dialog-head"><span class="eyebrow">TU IDENTIDAD DIGITAL</span><button id="close" type="button" aria-label="Cerrar">×</button></div>
+    <section id="editor" class="editor-screen" aria-label="Crear o editar perfil NFC" hidden><form id="profile-form"><div class="dialog-head"><span class="eyebrow">TU IDENTIDAD DIGITAL</span><button id="close" type="button" aria-label="Cerrar">×</button></div>
       <div class="editor-page" data-editor-page="0"><h2>Hazlo tuyo.</h2><p class="muted">${configured ? 'Inicia sesión con Google para publicar tu perfil y obtener una URL estable para tu NFC.' : 'Vista previa local: tus cambios solo se verán en este navegador.'}</p>
         ${configured ? `<button id="signin" class="secondary" type="button">${user ? `Conectada como ${esc(user.email || 'Google')}` : 'Entrar con Google'}</button>` : ''}
         ${configured ? input('slug','URL corta (3–32 letras, números o guiones)',slug,'ej. jeaneth-devfest') : ''}
@@ -212,7 +212,7 @@ function render() {
         ${input('linkedin','URL pública de LinkedIn',profile.linkedin)}${input('x','Usuario de X',profile.x)}${input('github','GitHub público (opcional)',profile.github,'usuario')}
         <div class="editor-actions"><button id="editor-back" class="secondary" type="button">Volver</button><button type="submit" class="primary">${configured ? 'Publicar perfil' : 'Guardar vista previa'}</button></div></div>
       <p id="profile-status" role="status"></p><button id="signout" class="text-button" type="button" ${user ? '' : 'hidden'}>Salir de Google</button>
-    </form></dialog>
+    </form></section>
     <dialog id="quick-match" aria-label="Tu señal para encontrar coincidencias"><form id="quick-match-form"><div class="dialog-head"><span class="eyebrow">TU SEÑAL</span><button id="quick-close" type="button" aria-label="Cerrar">×</button></div><h2>¿Qué te mueve?</h2><p class="muted">Tu señal rápida no se guarda en Firestore ni se comparte con la otra persona. Si eliges continuar, los datos que escribas y los repos públicos consultados se usan para pedir preguntas a Gemini; el usuario de GitHub se consulta en GitHub.</p>${input('quick-name','Tu nombre','','Tu nombre')}<label class="editor-field"><span>Intereses · separados por comas</span><textarea id="quick-interests" maxlength="240" placeholder="IA, música, startups…"></textarea></label>${input('quick-offer','Puedo compartir (opcional)','','Una idea, proyecto o experiencia')}${input('quick-seek','Quiero aprender (opcional)','','Una pregunta que me mueve')}${input('quick-github','GitHub público (opcional)','','usuario')}<div class="editor-actions"><button type="submit" class="primary">Encontrar coincidencias</button></div></form></dialog>
     <dialog id="graph-dialog" aria-label="Mi constelación"><div class="dialog-head"><span class="eyebrow">MIS CONEXIONES CONFIRMADAS</span><button id="graph-close" type="button" aria-label="Cerrar">×</button></div><h2>Mi constelación.</h2><p class="muted">Cada línea representa un encuentro que las dos personas confirmaron. Las solicitudes pendientes solo las ven sus participantes.</p><p class="graph-howto">Para confirmar: ambas personas publican su perfil con Google. Una abre el enlace NFC de la otra, entra en «¿Qué tenemos en común?» y pulsa «Proponer encuentro». La persona que recibió la propuesta abre «Mi constelación» y pulsa «Confirmar encuentro». La señal rápida sin cuenta solo sirve para conversar.</p><div id="graph-content" role="status"></div></dialog>
     <dialog id="claim-dialog" aria-label="Activar etiqueta NFC"><div class="dialog-head"><span class="eyebrow">ESTA SEÑAL TE ESPERA</span><button id="claim-close" type="button" aria-label="Cerrar">×</button></div><h2>Activa tu NFC.</h2><p class="muted">El código viene en la tarjeta entregada junto a esta etiqueta. La URL grabada en el chip no lo contiene.</p><label class="editor-field"><span>Código de activación</span><input id="claim-code" value="${esc(claimCode)}" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Código de la tarjeta"></label><label class="editor-field"><span>Perfil al que quieres vincularla</span><select id="claim-profile" disabled><option>Entra con Google para ver tus perfiles</option></select></label><p id="claim-status" role="status">${user ? 'Comprobando tu perfil…' : 'Entra con Google y publica tu perfil para vincular la etiqueta.'}</p><div class="editor-actions"><button id="claim-signin" class="secondary" type="button" ${user ? 'hidden' : ''}>Entrar con Google</button><button id="claim-create-profile" class="secondary" type="button">Crear mi perfil</button><button id="claim-activate" class="primary" type="button" disabled>Vincular a mi perfil</button></div></dialog>
@@ -264,12 +264,18 @@ async function withTransition(label, action, beat = 'hop') {
   finally { transition.classList.remove('show'); transition.setAttribute('aria-hidden','true'); document.body.classList.remove('connecting'); switching = false; setStoryBeat(currentBeat(), .3); syncMotion(); }
 }
 function currentBeat() {
-  if ($('#editor')?.open) return document.querySelector('[data-editor-page="1"]')?.hidden ? 'identity' : 'channels';
+  if ($('#editor') && !$('#editor').hidden) return document.querySelector('[data-editor-page="1"]')?.hidden ? 'identity' : 'channels';
   return scene === 'onboarding' ? 'questionnaire' : scene === 'ending' ? 'ending' : 'profile';
+}
+function setEditorVisible(visible) {
+  $('#editor').hidden = !visible;
+  document.body.dataset.editor = visible ? 'open' : 'closed';
+  if (visible) window.scrollTo(0, 0);
+  syncMotion();
 }
 function bind() {
   if ($('#slug') && slug && user?.uid === profile.ownerUid) $('#slug').readOnly = true;
-  const openEditor = () => { document.querySelector('[data-editor-page="0"]').hidden = false; document.querySelector('[data-editor-page="1"]').hidden = true; $('#editor').showModal(); setStoryBeat('identity'); syncMotion(); };
+  const openEditor = () => { document.querySelector('[data-editor-page="0"]').hidden = false; document.querySelector('[data-editor-page="1"]').hidden = true; setEditorVisible(true); setStoryBeat('identity'); };
   $('#onboarding-form').onsubmit = e => {
     e.preventDefault();
     const name = $('#onboard-name').value.trim();
@@ -281,7 +287,7 @@ function bind() {
       openEditor();
     }, 'identity');
   };
-  $('#home').onclick = e => { e.preventDefault(); withTransition('VOLVIENDO AL INICIO', () => showScene(startsAtQuestionnaire && !slug ? 'onboarding' : 'profile'), 'return'); };
+  $('#home').onclick = e => { e.preventDefault(); if (!$('#editor').hidden) setEditorVisible(false); withTransition('VOLVIENDO AL INICIO', () => showScene(startsAtQuestionnaire && !slug ? 'onboarding' : 'profile'), 'return'); };
   $('#discover').onclick = discover;
   $('#match-back').onclick = () => withTransition('VOLVIENDO AL PERFIL', () => showScene('profile'), 'return');
   $('#match-message').onclick = () => { nextStepProposal = $('#proposed-step').value.trim(); withTransition('LLEVANDO LA CONVERSACIÓN', () => { showScene('encounter', false); $('#next-step').value = nextStepProposal; setQuestion(0); }, 'depart'); };
@@ -330,21 +336,21 @@ function bind() {
       help.textContent = error.name === 'NotAllowedError' ? 'El navegador no obtuvo permiso o la etiqueta ya no permite escritura. Revisa ambos y vuelve a intentar.' : error.name === 'NotSupportedError' ? 'Este teléfono o etiqueta no admite la escritura NDEF desde la web.' : error.name === 'NetworkError' ? 'Se perdió el contacto con la etiqueta. Acércala de nuevo y reintenta.' : `No se pudo grabar la etiqueta (${error.name || 'error'}). Puedes copiar la URL y pedir ayuda en el taller.`;
     } finally { button.disabled = false; }
   });
-  $('#close').onclick = () => { $('#editor').close(); setStoryBeat(currentBeat()); syncMotion(); };
+  $('#close').onclick = () => { setEditorVisible(false); setStoryBeat(currentBeat()); };
   $('#editor-next').onclick = () => {
-    $('#editor').close();
+    setEditorVisible(false);
     withTransition('¿CÓMO TE ENCUENTRAN?', () => {
       document.querySelector('[data-editor-page="0"]').hidden = true;
       document.querySelector('[data-editor-page="1"]').hidden = false;
-      $('#editor').showModal(); $('#whatsapp').focus();
+      setEditorVisible(true); $('#whatsapp').focus();
     }, 'channels');
   };
   $('#editor-back').onclick = () => {
-    $('#editor').close();
+    setEditorVisible(false);
     withTransition('VOLVIENDO A TU IDENTIDAD', () => {
       document.querySelector('[data-editor-page="1"]').hidden = true;
       document.querySelector('[data-editor-page="0"]').hidden = false;
-      $('#editor').showModal(); $('#name').focus();
+      setEditorVisible(true); $('#name').focus();
     }, 'identity');
   };
   if (configured) $('#signin').onclick = async () => {
@@ -352,7 +358,7 @@ function bind() {
     try { await signInWithPopup(auth, new GoogleAuthProvider()); }
     catch (e) { $('#profile-status').textContent = `No se pudo iniciar sesión: ${e.message}`; }
   };
-  $('#signout').onclick = async () => { await signOut(auth); $('#editor').close(); };
+  $('#signout').onclick = async () => { await signOut(auth); setEditorVisible(false); };
   $('#profile-form').onsubmit = saveProfile;
   $('#start').onclick = () => withTransition('ABRIENDO EL ENCUENTRO', () => { showScene('encounter', false); setQuestion(0); }, 'depart');
   $('#back').onclick = () => question === 0
@@ -421,14 +427,14 @@ async function saveProfile(e) {
   if (!configured) {
     try { localStorage.setItem('devfest-nfc-preview', JSON.stringify(data)); }
     catch { return status.textContent = 'Este navegador no permite guardar la vista previa.'; }
-    profile = data; scene = 'profile'; $('#editor').close(); render(); toast('Vista previa guardada en este navegador. Configura Firebase antes de escribir la URL en tu NFC.');
+    profile = data; scene = 'profile'; setEditorVisible(false); render(); toast('Vista previa guardada en este navegador. Configura Firebase antes de escribir la URL en tu NFC.');
     return;
   }
   try {
     status.textContent = 'Publicando…';
     await setDoc(doc(db, 'profiles', nextSlug), { ...data, ownerUid: user.uid });
     profile = { ...data, ownerUid: user.uid }; slug = nextSlug; scene = 'profile'; history.replaceState(null, '', `/?p=${encodeURIComponent(slug)}`);
-    render(); $('#editor').showModal(); $('#profile-status').textContent = 'Perfil publicado. Copia el enlace de arriba para grabarlo en tu NFC.';
+    render(); setEditorVisible(true); $('#profile-status').textContent = 'Perfil publicado. Copia el enlace de arriba para grabarlo en tu NFC.';
   } catch (error) { status.textContent = `No se pudo publicar. Si la URL ya pertenece a alguien más, elige otra. (${error.code || error.message})`; }
 }
 async function toggleRecord() {
