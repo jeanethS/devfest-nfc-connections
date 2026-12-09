@@ -310,6 +310,11 @@ export function createScene(host){
     insect.wings[1].rotation.y=-flap;
     let butterflyX=.05*Math.sin(t*.61),butterflyY=.44+.09*Math.sin(t*1.35)+e*.065,butterflyZ=.30;
     let handReach=0,portalScale=1,butterflyScale=.91;
+    const singleHand=beat==='questionnaire'||beat==='identity';
+    insect.group.visible=!singleHand;
+    portal.visible=!singleHand && beat!=='channels';
+    hands[1].visible=!singleHand && beat!=='channels';
+    hands[0].visible=beat!=='channels';
     if(beat==='boot'){
       butterflyX+=.22*Math.sin(t*.55);butterflyY+=.18*Math.sin(t*.8);
       handReach=.12+.12*Math.sin(t*.75);
@@ -322,6 +327,10 @@ export function createScene(host){
     } else if(beat==='compose'){
       butterflyX-=1.0*passage;butterflyY-=.22*passage;
       handReach=.38*passage;portalScale+=.13*passage;
+    } else if(beat==='channels'){
+      butterflyX-=.25+.16*Math.sin(t*.85);
+      butterflyY-=.35+.10*Math.cos(t*1.2);
+      butterflyScale=1.25;
     } else if(beat==='union'||beat==='ending'){
       const join=beat==='ending'?1:passage;
       butterflyY-=.7*join;butterflyZ-=.28*join;
@@ -336,6 +345,12 @@ export function createScene(host){
       hands[i].position.set(side*(1.78-handReach-e*.14),-.70+(i?.09:-.06)+.034*Math.sin(.9*t+i),.53);
       hands[i].rotation.y=side*.12+aim.x*.05;
     }
+    if(singleHand){
+      hands[0].position.set(-.75+.24*Math.sin(t*.75)+(beat==='identity'?.55*passage:0),-.28+.11*Math.sin(t*.9),.85);
+      hands[0].rotation.y=-.18+.18*Math.sin(t*.55)+(beat==='identity'?.5*passage:0);
+      hands[0].rotation.z=.12+.09*Math.sin(t*.72);
+      hands[0].scale.setScalar(beat==='identity'?1.55:1.4);
+    } else hands[0].scale.setScalar(1);
     portal.scale.setScalar(portalScale);
     portal.rotation.z=.12+.016*Math.sin(t*.53);
     renderer.render(scene,camera);

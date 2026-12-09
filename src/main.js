@@ -12,9 +12,8 @@ const env = import.meta.env;
 const configured = Boolean(env.VITE_FIREBASE_API_KEY && env.VITE_FIREBASE_PROJECT_ID && env.VITE_FIREBASE_APP_ID);
 const stationEmails = ['meloldies@gmail.com'];
 const example = {
-  name: 'Jeaneth', role: 'Software Engineer · comunidad tech',
-  intro: 'Me gustan las ideas que conectan tecnología con personas. ¿Qué podríamos construir después de conocernos?',
-  interests: 'IA, comunidades tech, hardware, futuros posibles', offer: 'Compartir ideas sobre IA y comunidades', seek: 'Conocer proyectos creativos', github: 'jeanethS',
+  name: '', role: '', intro: '',
+  interests: '', offer: '', seek: '', github: '',
   whatsapp: '', whatsappGreeting: 'Hola {nombre}, escaneé tu NFC en {lugar}. Me gustaría seguir en contacto :)',
   email: '', instagram: '', linkedin: '', x: ''
 };
@@ -36,6 +35,8 @@ const initialParams = new URLSearchParams(location.search);
 let slug = initialParams.get('p') || '';
 let tagId = initialParams.get('t') || '';
 let claimId = initialParams.get('claim') || '';
+const startsAtQuestionnaire = !slug && !tagId && !claimId;
+if (startsAtQuestionnaire) scene = 'onboarding';
 let claimCode = new URLSearchParams(location.hash.slice(1)).get('code') || '';
 if (claimCode) history.replaceState(null, '', `${location.pathname}?${initialParams}`);
 let profileLoaded = (!slug && !tagId) || !configured;
@@ -45,7 +46,7 @@ const boot = document.getElementById('boot');
 startMotion(document.getElementById('field'));
 setStoryBeat('boot', 0);
 
-function endBoot() { if (boot.classList.contains('done')) return; boot.classList.add('done'); boot.setAttribute('aria-hidden', 'true'); setStoryBeat('profile', .3); setTimeout(() => { boot.hidden = true; syncMotion(); }, 620); }
+function endBoot() { if (boot.classList.contains('done')) return; boot.classList.add('done'); boot.setAttribute('aria-hidden', 'true'); setStoryBeat(scene === 'onboarding' ? 'questionnaire' : 'profile', .3); setTimeout(() => { boot.hidden = true; syncMotion(); }, 620); }
 document.getElementById('skip-boot').onclick = endBoot;
 setTimeout(() => { if (profileLoaded) endBoot(); }, reducedMotion.matches ? 250 : 2650);
 setTimeout(endBoot, 4500);
@@ -69,6 +70,13 @@ if (configured) {
     if ($('#editor')?.open) {
       $('#signin').textContent = current ? `Conectada como ${current.email || 'Google'}` : 'Entrar con Google';
       $('#signout').hidden = !current;
+      const stationButton = $('#open-station');
+      if (stationEmails.includes(current?.email) && !stationButton) {
+        const button = document.createElement('button');
+        button.id = 'open-station'; button.className = 'header-button'; button.type = 'button';
+        button.textContent = 'Preparar NFC'; button.onclick = openStation;
+        $('#open-graph').before(button);
+      } else if (!stationEmails.includes(current?.email)) stationButton?.remove();
     } else render();
   });
 }
@@ -137,10 +145,19 @@ function render() {
     <header class="site-header"><a class="brand" href="#" id="home"><span class="brand-mark" aria-hidden="true">✳</span> DEVFEST / NFC CONNECTION</a>
       <div class="header-right"><span class="header-index">UNA CONEXIÓN QUE CONTINÚA / 001</span>${stationEmails.includes(user?.email) ? '<button id="open-station" class="header-button" type="button">Preparar NFC</button>' : ''}<button id="open-graph" class="header-button" type="button">Mi constelación</button><button id="edit" class="header-button" type="button">${ownerLabel}</button></div></header>
     <main class="journey">
+      <section id="onboarding-scene" class="scene scene-onboarding" aria-labelledby="onboarding-title" hidden>
+        <div class="onboarding-content"><span class="eyebrow">TU HISTORIA / 01</span><h1 id="onboarding-title" class="question-title" tabindex="-1">Antes del toque,<br><em>¿quién eres tú?</em></h1>
+          <p class="question-description">Cuéntanos lo necesario para que la siguiente conversación tenga un punto de partida. Podrás editar todo antes de publicar.</p>
+          <form id="onboarding-form"><label class="answer-label" for="onboard-name">¿Cómo te llamas?</label><input id="onboard-name" class="answer" required maxlength="80" autocomplete="name" placeholder="Tu nombre">
+            <label class="answer-label" for="onboard-role">¿A qué te dedicas o qué estás construyendo?</label><input id="onboard-role" class="answer" maxlength="100" placeholder="Un proyecto, una comunidad, una idea…">
+            <label class="answer-label" for="onboard-interests">¿De qué dos temas te gustaría conversar?</label><input id="onboard-interests" class="answer" maxlength="240" placeholder="IA, música">
+            <div class="scene-actions"><button class="primary" type="submit">Crear mi identidad digital ✳</button></div></form>
+          <p class="help">Tus respuestas permanecen en este navegador hasta que decidas publicar tu perfil.</p></div>
+      </section>
       <section id="profile-scene" class="scene scene-profile" aria-labelledby="profile-title">
         <div class="profile-content">
           <span class="eyebrow">${claiming ? 'UNA SEÑAL POR ACTIVAR' : 'ENCONTRASTE UNA SEÑAL'}</span>
-          <h1 id="profile-title" class="profile-title" tabindex="-1">${claiming ? 'Esta señal<br><em>espera por ti.</em>' : `Hola, soy<br><em>${esc(profile.name)}</em>.`}</h1>
+          <h1 id="profile-title" class="profile-title" tabindex="-1">${claiming ? 'Esta señal<br><em>espera por ti.</em>' : slug ? `Hola, soy<br><em>${esc(profile.name)}</em>.` : 'Una conexión<br><em>empieza contigo.</em>'}</h1>
           <p class="role">${claiming ? 'Tu NFC puede llevar a un perfil que seguirá creciendo contigo.' : esc(profile.role)}</p><p class="intro">${claiming ? 'Activa tu etiqueta con el código que recibiste junto a ella.' : esc(profile.intro)}</p>
           <div class="scene-actions">${claiming ? '<button id="reopen-claim" class="primary" type="button">Activar esta etiqueta ✳</button>' : ''}<button id="discover" class="primary" type="button" ${claiming ? 'hidden' : ''}>¿Qué tenemos en común? ✳</button><button id="start" class="secondary" type="button" ${claiming ? 'hidden' : ''}>Dejar un mensaje</button>
             ${!slug ? '<button id="create-inline" class="secondary" type="button">Crear mi perfil NFC</button>' : ''}</div>
@@ -209,12 +226,12 @@ function render() {
 
 function showScene(next, focus = true) {
   scene = next; document.body.dataset.scene = next;
-  for (const name of ['profile', 'match', 'encounter', 'message', 'ending']) {
+  for (const name of ['onboarding', 'profile', 'match', 'encounter', 'message', 'ending']) {
     const section = $('#' + name + '-scene');
     section.hidden = name !== next;
   }
   burst(next === 'message' ? 1.6 : 1);
-  if (focus) $('#' + (next === 'profile' ? 'profile-title' : next === 'match' ? 'match-title' : next === 'message' ? 'message-title' : next === 'ending' ? 'ending-title' : question === 0 ? 'visitor' : question === 1 ? 'where' : 'detail'))?.focus({ preventScroll: true });
+  if (focus) $('#' + (next === 'onboarding' ? 'onboarding-title' : next === 'profile' ? 'profile-title' : next === 'match' ? 'match-title' : next === 'message' ? 'message-title' : next === 'ending' ? 'ending-title' : question === 0 ? 'visitor' : question === 1 ? 'where' : 'detail'))?.focus({ preventScroll: true });
 }
 function setQuestion(index, focus = true) {
   question = index;
@@ -226,6 +243,8 @@ function setQuestion(index, focus = true) {
   if (focus) $('#' + ['visitor','where','detail'][index]).focus({ preventScroll: true });
 }
 const beatDescription = {
+  identity: 'Una mano te acompaña mientras tu señal toma forma.',
+  channels: 'La mariposa lleva tu señal hacia nuevas personas.',
   depart: 'La mariposa sale a buscar una nueva historia.',
   hop: 'Un recuerdo más viaja con la mariposa.',
   compose: 'Las palabras toman forma mientras la mariposa se acerca a la mano.',
@@ -242,12 +261,27 @@ async function withTransition(label, action, beat = 'hop') {
   transition.classList.add('show'); transition.setAttribute('aria-hidden','false');
   setStoryBeat(beat, 1.4); syncMotion();
   try { await sleep(reducedMotion.matches ? 20 : 1150); await action(); await sleep(reducedMotion.matches ? 0 : 260); }
-  finally { transition.classList.remove('show'); transition.setAttribute('aria-hidden','true'); document.body.classList.remove('connecting'); switching = false; setStoryBeat(scene === 'ending' ? 'ending' : 'profile', .3); syncMotion(); }
+  finally { transition.classList.remove('show'); transition.setAttribute('aria-hidden','true'); document.body.classList.remove('connecting'); switching = false; setStoryBeat(currentBeat(), .3); syncMotion(); }
+}
+function currentBeat() {
+  if ($('#editor')?.open) return document.querySelector('[data-editor-page="1"]')?.hidden ? 'identity' : 'channels';
+  return scene === 'onboarding' ? 'questionnaire' : scene === 'ending' ? 'ending' : 'profile';
 }
 function bind() {
   if ($('#slug') && slug && user?.uid === profile.ownerUid) $('#slug').readOnly = true;
-  const openEditor = () => { document.querySelector('[data-editor-page="0"]').hidden = false; document.querySelector('[data-editor-page="1"]').hidden = true; $('#editor').showModal(); };
-  $('#home').onclick = e => { e.preventDefault(); withTransition('VOLVIENDO AL INICIO', () => showScene('profile'), 'return'); };
+  const openEditor = () => { document.querySelector('[data-editor-page="0"]').hidden = false; document.querySelector('[data-editor-page="1"]').hidden = true; $('#editor').showModal(); setStoryBeat('identity'); syncMotion(); };
+  $('#onboarding-form').onsubmit = e => {
+    e.preventDefault();
+    const name = $('#onboard-name').value.trim();
+    if (!name) return $('#onboard-name').focus();
+    withTransition('TU IDENTIDAD TOMA FORMA', () => {
+      $('#name').value = name;
+      $('#role').value = $('#onboard-role').value.trim();
+      $('#interests').value = $('#onboard-interests').value.trim();
+      openEditor();
+    }, 'identity');
+  };
+  $('#home').onclick = e => { e.preventDefault(); withTransition('VOLVIENDO AL INICIO', () => showScene(startsAtQuestionnaire && !slug ? 'onboarding' : 'profile'), 'return'); };
   $('#discover').onclick = discover;
   $('#match-back').onclick = () => withTransition('VOLVIENDO AL PERFIL', () => showScene('profile'), 'return');
   $('#match-message').onclick = () => { nextStepProposal = $('#proposed-step').value.trim(); withTransition('LLEVANDO LA CONVERSACIÓN', () => { showScene('encounter', false); $('#next-step').value = nextStepProposal; setQuestion(0); }, 'depart'); };
@@ -296,9 +330,23 @@ function bind() {
       help.textContent = error.name === 'NotAllowedError' ? 'El navegador no obtuvo permiso o la etiqueta ya no permite escritura. Revisa ambos y vuelve a intentar.' : error.name === 'NotSupportedError' ? 'Este teléfono o etiqueta no admite la escritura NDEF desde la web.' : error.name === 'NetworkError' ? 'Se perdió el contacto con la etiqueta. Acércala de nuevo y reintenta.' : `No se pudo grabar la etiqueta (${error.name || 'error'}). Puedes copiar la URL y pedir ayuda en el taller.`;
     } finally { button.disabled = false; }
   });
-  $('#close').onclick = () => $('#editor').close();
-  $('#editor-next').onclick = () => { document.querySelector('[data-editor-page="0"]').hidden = true; document.querySelector('[data-editor-page="1"]').hidden = false; $('#whatsapp').focus(); };
-  $('#editor-back').onclick = () => { document.querySelector('[data-editor-page="1"]').hidden = true; document.querySelector('[data-editor-page="0"]').hidden = false; $('#name').focus(); };
+  $('#close').onclick = () => { $('#editor').close(); setStoryBeat(currentBeat()); syncMotion(); };
+  $('#editor-next').onclick = () => {
+    $('#editor').close();
+    withTransition('¿CÓMO TE ENCUENTRAN?', () => {
+      document.querySelector('[data-editor-page="0"]').hidden = true;
+      document.querySelector('[data-editor-page="1"]').hidden = false;
+      $('#editor').showModal(); $('#whatsapp').focus();
+    }, 'channels');
+  };
+  $('#editor-back').onclick = () => {
+    $('#editor').close();
+    withTransition('VOLVIENDO A TU IDENTIDAD', () => {
+      document.querySelector('[data-editor-page="1"]').hidden = true;
+      document.querySelector('[data-editor-page="0"]').hidden = false;
+      $('#editor').showModal(); $('#name').focus();
+    }, 'identity');
+  };
   if (configured) $('#signin').onclick = async () => {
     if (user) return;
     try { await signInWithPopup(auth, new GoogleAuthProvider()); }
@@ -373,13 +421,13 @@ async function saveProfile(e) {
   if (!configured) {
     try { localStorage.setItem('devfest-nfc-preview', JSON.stringify(data)); }
     catch { return status.textContent = 'Este navegador no permite guardar la vista previa.'; }
-    profile = data; $('#editor').close(); render(); toast('Vista previa guardada en este navegador. Configura Firebase antes de escribir la URL en tu NFC.');
+    profile = data; scene = 'profile'; $('#editor').close(); render(); toast('Vista previa guardada en este navegador. Configura Firebase antes de escribir la URL en tu NFC.');
     return;
   }
   try {
     status.textContent = 'Publicando…';
     await setDoc(doc(db, 'profiles', nextSlug), { ...data, ownerUid: user.uid });
-    profile = { ...data, ownerUid: user.uid }; slug = nextSlug; history.replaceState(null, '', `/?p=${encodeURIComponent(slug)}`);
+    profile = { ...data, ownerUid: user.uid }; slug = nextSlug; scene = 'profile'; history.replaceState(null, '', `/?p=${encodeURIComponent(slug)}`);
     render(); $('#editor').showModal(); $('#profile-status').textContent = 'Perfil publicado. Copia el enlace de arriba para grabarlo en tu NFC.';
   } catch (error) { status.textContent = `No se pudo publicar. Si la URL ya pertenece a alguien más, elige otra. (${error.code || error.message})`; }
 }

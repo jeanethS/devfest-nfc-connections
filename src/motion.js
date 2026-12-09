@@ -18,6 +18,8 @@ function refresh() {
   const boot = document.getElementById('boot');
   const transition = document.getElementById('transition');
   const profile = document.querySelector('.scene-profile');
+  const onboarding = document.querySelector('.scene-onboarding');
+  const editor = document.getElementById('editor');
   const match = document.querySelector('.scene-match');
   const ending = document.querySelector('.scene-ending');
   if (!host || !profile) return;
@@ -25,10 +27,12 @@ function refresh() {
   const inTransition = transition?.classList.contains('show');
   const inEnding = ending && !ending.hidden;
   const inMatch = match && !match.hidden;
-  const target = inBoot ? boot : inTransition ? transition : inEnding ? ending : inMatch ? match : profile;
+  const inEditor = editor?.open;
+  const inOnboarding = onboarding && !onboarding.hidden;
+  const target = inBoot ? boot : inTransition ? transition : inEditor ? editor : inEnding ? ending : inMatch ? match : inOnboarding ? onboarding : profile;
   if (host.parentNode !== target) target.append(host);
   host.classList.toggle('still', reduced.matches);
-  const active = (inBoot || inTransition || inEnding || inMatch || !profile.hidden) && !document.hidden && !reduced.matches;
+  const active = (inBoot || inTransition || inEditor || inOnboarding || inEnding || inMatch || !profile.hidden) && !document.hidden && !reduced.matches;
   if (active && !loading) {
     loading = import('./cosmic-scene.js').then(({ createScene }) => {
       controller = createScene(host);

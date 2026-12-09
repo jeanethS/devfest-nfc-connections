@@ -2,6 +2,8 @@
 
 Código abierto para talleres y comunidades. Un tag NFC, sticker, llavero, brazalete o enlace abre un perfil. Dos personas que ya están conversando descubren intereses o tecnologías en común, eligen una pregunta y pueden retomar la charla después del evento. [Demo de Jeaneth](https://devfest-nfc-jeaneth-2026-1207.web.app/).
 
+La página principal comienza con tres preguntas para crear tu propia identidad digital; no muestra un perfil de ejemplo. Al abrir una URL de perfil `?p=slug` o tocar un NFC ya vinculado `?t=id`, se ve el perfil de esa persona y desde ahí se inicia la conexión. La entrada usa una mano animada, la transición a identidad digital mueve esa mano y la pantalla de canales presenta la mariposa.
+
 ## Qué incluye
 
 - Perfil público con WhatsApp, email, Instagram, LinkedIn, X y GitHub. Cada persona decide qué mostrar.
