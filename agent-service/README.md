@@ -6,7 +6,7 @@ Servicio opcional para preparar un seguimiento con una persona que ya publicó s
 
 1. Comprueba Firebase ID token y, al desplegar con `REQUIRE_APPCHECK=true`, también App Check.
 2. Lee en Firestore los dos perfiles públicos, verifica que el perfil propio pertenezca al usuario y que el otro sea de otra cuenta.
-3. Compara dos intereses por persona. Solo si se marca la casilla consulta repos públicos de los handles declarados; nunca rastrea LinkedIn o Instagram.
+3. Compara dos intereses por persona. Solo si se marca la casilla expone a Gemini la función `lookup_public_repos`, limitada a los dos handles declarados; el modelo puede solicitarla y el servidor valida el nombre y argumentos antes de consultar GitHub. Máximo una ronda y dos llamadas a la herramienta; nunca rastrea LinkedIn o Instagram.
 4. Pide a Gemini una pregunta, un siguiente paso y un borrador editable. Si falla, produce un plan local sin registrar la nota. Limita la generación a tres solicitudes por UID por minuto **por instancia**; para producción, usa un límite centralizado adicional.
 5. La persona puede copiar el borrador o poner el paso en una propuesta que la otra persona debe confirmar. El servicio no envía mensajes ni crea una conexión por sí solo.
 

@@ -22,3 +22,28 @@ test('GitHub solo consulta un usuario válido y descarta repos privados y forks'
   ]}));
   assert.deepEqual(repos.map(item=>item.name),['visible']);
 });
+test('Gemini solo puede invocar GitHub tras consentimiento y como máximo una ronda', async () => {
+  const mine={name:'Lía',interests:'IA',github:'lia'}, theirs={name:'Sol',interests:'diseño',github:'sol'};
+  const requests=[]; const lookups=[];
+  const request=async (_url, options) => {
+    requests.push(JSON.parse(options.body));
+    const data=requests.length === 1
+      ? { candidates:[{content:{role:'model',parts:[{functionCall:{name:'lookup_public_repos',args:{person:'B'}}}]}}] }
+      : { candidates:[{content:{parts:[{text:JSON.stringify({question:'¿Qué explorarían?',nextStep:'Compartir un repo',message:'Hola Sol, soy Lía. ¿Compartimos el repo?',why:'Dos intereses compartidos'})}]}}] };
+    return {ok:true,json:async()=>data};
+  };
+  const result=await generatePlan({mine,theirs,memory:'Hablamos de interfaces',details:evidence(mine,theirs),key:'test',allowGithub:true,lookupGithub:async handle=>{lookups.push(handle);return [{name:'demo'}];},request});
+  assert.equal(result.source,'gemini'); assert.deepEqual(lookups,['sol']);
+  assert.equal(requests.length,2);
+  assert.equal(requests[0].toolConfig.functionCallingConfig.mode,'AUTO');
+  assert.equal(requests[1].toolConfig.functionCallingConfig.mode,'NONE');
+  assert.equal(requests[1].contents[2].parts[0].functionResponse.response.repos[0].name,'demo');
+});
+test('sin consentimiento no se exponen herramientas al modelo', async () => {
+  const mine={name:'Lía',interests:'IA',github:'lia'}, theirs={name:'Sol',interests:'diseño',github:'sol'};
+  let payload;
+  await generatePlan({mine,theirs,memory:'',details:evidence(mine,theirs),key:'test',allowGithub:false,request:async (_url,options)=>{
+    payload=JSON.parse(options.body);return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify({question:'¿Qué intentaste?',nextStep:'Compartir idea',message:'Hola Sol, soy Lía.',why:'Intereses aportados'})}]}}]})};
+  }});
+  assert.equal(payload.tools,undefined);
+});

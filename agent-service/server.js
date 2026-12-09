@@ -36,9 +36,8 @@ createServer(async (req, res) => {
     const [myDoc, theirDoc] = await Promise.all([db.doc(`profiles/${mySlug}`).get(), db.doc(`profiles/${theirSlug}`).get()]);
     if (!myDoc.exists || !theirDoc.exists || myDoc.get('ownerUid') !== identity.uid || theirDoc.get('ownerUid') === identity.uid) return send(res, 403, { error: 'Publica tu perfil y abre el de otra persona' });
     const mine = myDoc.data(), theirs = theirDoc.data();
-    const repos = includeGithub ? (await Promise.all([publicRepositories(mine.github), publicRepositories(theirs.github)])) : [[],[]];
-    const details = evidence(mine, theirs, repos.flatMap((items, i) => items.map(item => ({ person: i ? theirs.name : mine.name, ...item }))));
-    const plan = await generatePlan({ mine, theirs, memory, details, key: process.env.GEMINI_API_KEY });
-    send(res, 200, { ...plan, evidence: { shared: details.shared, bridge: details.bridge, githubUsed: includeGithub } });
+    const details = evidence(mine, theirs);
+    const plan = await generatePlan({ mine, theirs, memory, details, key: process.env.GEMINI_API_KEY, allowGithub: includeGithub, lookupGithub: publicRepositories });
+    send(res, 200, { ...plan, evidence: { shared: details.shared, bridge: details.bridge, githubUsed: details.repositories.length > 0 } });
   } catch (error) { send(res, error.code?.startsWith('auth/') ? 401 : 500, { error: 'No pudimos preparar el seguimiento. Puedes escribirlo tú.' }); }
 }).listen(Number(process.env.PORT || 8080), '0.0.0.0');
