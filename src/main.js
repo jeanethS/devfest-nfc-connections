@@ -81,7 +81,7 @@ function publicSearchLinks(person) {
     if (path) links.push(['Buscar titulares de LinkedIn', `"${path}" site:linkedin.com`]);
   }
   if (person.instagram) links.push(['Buscar publicaciones públicas de Instagram', `"${cleanHandle(person.instagram)}" site:instagram.com`]);
-  if (person.name && person.name !== 'Tú') links.push(['Buscar artículos y charlas', `"${person.name}" ${person.role || ''} tecnología`]);
+  if (person.name && person.name !== 'Tú') links.push(['Buscar artículos y charlas', `"${person.name}" ${person.github ? `"${cleanHandle(person.github)}"` : (person.role || 'tecnología')}`]);
   return links.map(([label, search]) => `<a href="https://www.google.com/search?q=${encodeURIComponent(search)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`).join('');
 }
 function calendarFollowup(name) {
