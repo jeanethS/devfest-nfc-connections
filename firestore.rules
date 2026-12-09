@@ -95,7 +95,7 @@ service cloud.firestore {
     }
     function isStationStaff() {
       return request.auth != null
-        && request.auth.token.email in ['infra@miprimerachamba.ai', 'jeaneth.hernandez.r@gmail.com'];
+        && request.auth.token.email in ['meloldies@gmail.com'];
     }
   }
 }

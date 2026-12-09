@@ -10,7 +10,7 @@ import './style.css';
 
 const env = import.meta.env;
 const configured = Boolean(env.VITE_FIREBASE_API_KEY && env.VITE_FIREBASE_PROJECT_ID && env.VITE_FIREBASE_APP_ID);
-const stationEmails = ['infra@miprimerachamba.ai', 'jeaneth.hernandez.r@gmail.com'];
+const stationEmails = ['meloldies@gmail.com'];
 const example = {
   name: 'Jeaneth', role: 'Software Engineer · comunidad tech',
   intro: 'Me gustan las ideas que conectan tecnología con personas. ¿Qué podríamos construir después de conocernos?',
