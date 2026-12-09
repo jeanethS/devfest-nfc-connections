@@ -173,7 +173,7 @@ function render() {
       <div class="editor-page" data-editor-page="0"><h2>Hazlo tuyo.</h2><p class="muted">${configured ? 'Inicia sesión con Google para publicar tu perfil y obtener una URL estable para tu NFC.' : 'Vista previa local: tus cambios solo se verán en este navegador.'}</p>
         ${configured ? `<button id="signin" class="secondary" type="button">${user ? `Conectada como ${esc(user.email || 'Google')}` : 'Entrar con Google'}</button>` : ''}
         ${configured ? input('slug','URL corta (3–32 letras, números o guiones)',slug,'ej. jeaneth-devfest') : ''}
-        ${configured && slug && user?.uid === profile.ownerUid ? `<div class="nfc-link-panel"><span class="mini-label">ENLACE PARA GRABAR EN TU NFC</span><label class="editor-field"><span>URL completa de tu perfil publicado</span><input id="nfc-url" value="${esc(`${location.origin}/?p=${encodeURIComponent(slug)}`)}" readonly></label><div class="editor-actions"><button id="copy-nfc" class="secondary" type="button">Copiar enlace NFC</button><a class="secondary" href="${esc(`${location.origin}/?p=${encodeURIComponent(slug)}`)}" target="_blank" rel="noopener noreferrer">Abrir mi perfil ↗</a></div><small class="help">Graba esta URL completa como enlace web (registro URI/URL) en tu uña, llavero, sticker o pulsera NFC.</small></div>` : `<p class="help">Al publicar tu perfil aparecerá aquí el enlace completo para grabar en tu NFC.</p>`}
+        ${configured && slug && user?.uid === profile.ownerUid ? `<div class="nfc-link-panel"><span class="mini-label">ENLACE PARA GRABAR EN TU NFC</span><label class="editor-field"><span>URL completa de tu perfil publicado</span><input id="nfc-url" value="${esc(`${location.origin}/?p=${encodeURIComponent(slug)}`)}" readonly></label><div class="editor-actions">${'NDEFReader' in window && window.isSecureContext ? '<button id="write-nfc" class="primary" type="button">Grabar mi NFC desde esta web</button>' : ''}<button id="copy-nfc" class="secondary" type="button">Copiar enlace NFC</button><a class="secondary" href="${esc(`${location.origin}/?p=${encodeURIComponent(slug)}`)}" target="_blank" rel="noopener noreferrer">Abrir mi perfil ↗</a></div><small id="nfc-help" class="help">${'NDEFReader' in window && window.isSecureContext ? 'En Chrome para Android: pulsa Grabar y acerca una etiqueta NDEF que se pueda escribir. El navegador solicitará permiso; esta acción reemplaza su contenido anterior.' : 'Este navegador no permite escribir etiquetas desde una web. Puedes grabar la URL con un Android compatible o pedir ayuda en el taller. Después, un iPhone compatible podrá tocar la etiqueta y abrir tu perfil sin instalar nada.'}</small></div>` : `<p class="help">Al publicar tu perfil aparecerá aquí el enlace completo para grabar en tu NFC.</p>`}
         ${input('name','Nombre',profile.name)}${input('role','A qué te dedicas',profile.role)}
         <label class="editor-field"><span>Tu intro</span><textarea id="intro" maxlength="300">${esc(profile.intro)}</textarea></label>
         <label class="editor-field"><span>Dos intereses para conversar · separados por coma</span><textarea id="interests" maxlength="240" placeholder="IA, música">${esc(profile.interests || '')}</textarea><small class="help">La comparación usa los dos primeros intereses que escribas.</small></label>
@@ -250,6 +250,17 @@ function bind() {
   $('#copy-nfc')?.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText($('#nfc-url').value); toast('Enlace NFC copiado. Grábalo como URL en tu tag.'); }
     catch { $('#nfc-url').select(); toast('Selecciona y copia el enlace manualmente.'); }
+  });
+  $('#write-nfc')?.addEventListener('click', async () => {
+    const button = $('#write-nfc'), help = $('#nfc-help');
+    button.disabled = true; help.textContent = 'Acerca tu etiqueta NFC a la parte trasera del teléfono y acepta el permiso del navegador…';
+    try {
+      await new NDEFReader().write({ records: [{ recordType: 'url', data: $('#nfc-url').value }] });
+      help.textContent = '¡Etiqueta grabada! Pruébala tocándola con otro teléfono.';
+      toast('URL del perfil grabada en el NFC.');
+    } catch (error) {
+      help.textContent = error.name === 'NotAllowedError' ? 'El navegador no obtuvo permiso o la etiqueta ya no permite escritura. Revisa ambos y vuelve a intentar.' : error.name === 'NotSupportedError' ? 'Este teléfono o etiqueta no admite la escritura NDEF desde la web.' : error.name === 'NetworkError' ? 'Se perdió el contacto con la etiqueta. Acércala de nuevo y reintenta.' : `No se pudo grabar la etiqueta (${error.name || 'error'}). Puedes copiar la URL y pedir ayuda en el taller.`;
+    } finally { button.disabled = false; }
   });
   $('#close').onclick = () => $('#editor').close();
   $('#editor-next').onclick = () => { document.querySelector('[data-editor-page="0"]').hidden = true; document.querySelector('[data-editor-page="1"]').hidden = false; $('#whatsapp').focus(); };
