@@ -4,7 +4,7 @@ Código abierto para talleres y comunidades. Un tag NFC, sticker, llavero, braza
 
 La página principal comienza con tres preguntas para crear tu propia identidad digital; no muestra un perfil de ejemplo. El cuestionario, identidad y canales ocupan pantallas completas, sin ventanas modales. Al abrir una URL de perfil `?p=slug` o tocar un NFC ya vinculado `?t=id`, se ve el perfil de esa persona y desde ahí se inicia la conexión. La entrada usa una mano animada, la transición a identidad digital mueve esa mano y la pantalla de canales presenta la mariposa.
 
-**NFC opcional:** la entrada y cada perfil publicado tienen QR descargables. La estación genera además un QR público por señal con exactamente la URL que se grabaría en el NFC. Se puede imprimir y usar como sustituto físico del chip; antes de activarla muestra el flujo para vincularla y después abre el perfil. La estación acepta lotes de hasta 50 señales (40 por defecto, para dejar algunas de reserva).
+**NFC opcional:** la entrada y cada perfil publicado tienen QR descargables. La estación genera además un QR público por señal con exactamente la URL que se grabaría en el NFC. Se puede imprimir y usar como sustituto físico del chip; antes de activarla muestra el flujo para vincularla y después abre el perfil. La estación acepta lotes de hasta 100 señales nuevas; revisa cuántas ya preparaste antes de crear más.
 
 ## Qué incluye
 
@@ -52,7 +52,7 @@ El prototipo está diseñado para un proyecto Spark. Las cuotas de Firebase y Ge
 
 ## Etiquetas pregrabadas para iPhone
 
-En la cuenta autorizada para la estación, **Preparar NFC** crea identificadores y dos QR por señal (hasta 50 por lote). El **QR público** contiene `?t=identificador`, igual que el NFC; se puede descargar, pegar o compartir. La **tarjeta privada** contiene `?claim=identificador#code=secreto` y solo se entrega a quien recibirá la señal. Imprime ambos lotes por separado. La persona escanea la tarjeta privada con su iPhone, inicia sesión, elige un perfil y lo vincula. Después puede editarlo sin cambiar el QR público ni regrabar el chip. No publiques las tarjetas privadas. En un fork, configura las cuentas de la estación en `firestore.rules` y `src/main.js`. Prueba el flujo con dos cuentas y un QR físico antes del evento.
+En la cuenta autorizada para la estación, **Preparar NFC** crea identificadores y dos QR por señal (hasta 100 por lote). El **QR público** contiene `?t=identificador`, igual que el NFC; se puede descargar, pegar o compartir. La **tarjeta privada** contiene `?claim=identificador#code=secreto` y solo se entrega a quien recibirá la señal. Imprime ambos lotes por separado. La persona escanea la tarjeta privada con su iPhone, inicia sesión, elige un perfil y lo vincula. Después puede editarlo sin cambiar el QR público ni regrabar el chip. No publiques las tarjetas privadas. En un fork, configura las cuentas de la estación en `firestore.rules` y `src/main.js`. Prueba el flujo con dos cuentas y un QR físico antes del evento.
 
 ## Participa
 
