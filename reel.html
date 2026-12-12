@@ -1,0 +1,6 @@
+<!doctype html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#07070d"><title>Una señal · Reel</title></head><body>
+<main class="studio"><header><a href="/">✳ NFC CONNECTION</a><span>UNA HISTORIA EN 30 SEGUNDOS</span></header>
+<div class="player"><canvas id="film" width="1080" height="1920" aria-label="Película animada: dos manos y una mariposa que lleva una conexión"></canvas></div>
+<section class="controls" aria-label="Controles del reel"><label>Formato <select id="format"><option value="vertical">Vertical · 9:16</option><option value="square">Cuadrado · 1:1</option><option value="landscape">Horizontal · 16:9</option></select></label><button id="play" disabled>Reproducir</button><button id="restart" disabled>Reiniciar</button><button id="export" disabled>Grabar video</button><label class="scrubber">Recorrido <input id="seek" type="range" min="0" max="30" step="0.05" value="0"></label><output id="time">00:00 / 00:30</output><p id="status" role="status">Preparando los modelos…</p><p>La grabación tarda 30 segundos. Versión visual sin música ni voz; puedes añadirlas al editar. El formato disponible depende del navegador.</p></section>
+</main><div id="render-stage" aria-hidden="true"></div><script type="module" src="/src/reel.js"></script></body></html>

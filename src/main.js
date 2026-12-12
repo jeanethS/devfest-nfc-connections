@@ -1,3 +1,4 @@
+import { BOOT_MS, transitionMs } from './story-timing.js';
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { getFirestore, doc, getDoc, setDoc, collection, query, where, limit, getDocs, updateDoc, serverTimestamp } from 'firebase/firestore';
@@ -47,10 +48,15 @@ const boot = document.getElementById('boot');
 startMotion(document.getElementById('field'));
 setStoryBeat('boot', 0);
 
-function endBoot() { if (boot.classList.contains('done')) return; boot.classList.add('done'); boot.setAttribute('aria-hidden', 'true'); setStoryBeat(scene === 'onboarding' ? 'questionnaire' : 'profile', .3); setTimeout(() => { boot.hidden = true; syncMotion(); }, 620); }
+function endBoot() { if (boot.classList.contains('done')) return; clearTimeout(bootTimer); boot.classList.add('done'); boot.setAttribute('aria-hidden', 'true'); setStoryBeat(scene === 'onboarding' ? 'questionnaire' : 'profile', .3); setTimeout(() => { boot.hidden = true; syncMotion(); }, 620); }
 document.getElementById('skip-boot').onclick = endBoot;
-setTimeout(() => { if (profileLoaded) endBoot(); }, reducedMotion.matches ? 250 : 2650);
-setTimeout(endBoot, 4500);
+let bootTimer;
+window.addEventListener('cosmic:ready', () => {
+  if (!boot.classList.contains('done')) bootTimer = setTimeout(endBoot, reducedMotion.matches ? 100 : BOOT_MS);
+}, { once: true });
+if (reducedMotion.matches) bootTimer = setTimeout(endBoot, 250);
+window.addEventListener('cosmic:unavailable', () => { bootTimer = setTimeout(endBoot, 700); }, { once: true });
+setTimeout(endBoot, 16000);
 
 if (configured) {
   const app = initializeApp({
@@ -295,9 +301,10 @@ async function withTransition(label, action, beat = 'hop') {
   $('#transition-label').textContent = label;
   $('#transition-description').textContent = beatDescription[beat] || beatDescription.hop;
   transition.dataset.beat = beat;
+  transition.style.setProperty('--story-duration', `${transitionMs(beat)}ms`);
   transition.classList.add('show'); transition.setAttribute('aria-hidden','false');
   setStoryBeat(beat, 1.4); syncMotion();
-  try { await sleep(reducedMotion.matches ? 20 : 1150); await action(); await sleep(reducedMotion.matches ? 0 : 260); }
+  try { await sleep(reducedMotion.matches ? 20 : transitionMs(beat)); await action(); await sleep(reducedMotion.matches ? 0 : 260); }
   finally { transition.classList.remove('show'); transition.setAttribute('aria-hidden','true'); document.body.classList.remove('connecting'); switching = false; setStoryBeat(currentBeat(), .3); syncMotion(); }
 }
 function currentBeat() {

@@ -39,7 +39,10 @@ function refresh() {
       controller = await createScene(host);
       controller.setBeat(beat);
       refresh();
-    }).catch(() => host.classList.remove('rendered'));
+    }).catch(() => {
+      host.classList.remove('rendered');
+      window.dispatchEvent(new CustomEvent('cosmic:unavailable'));
+    });
   }
   controller?.setActive(active);
 }
