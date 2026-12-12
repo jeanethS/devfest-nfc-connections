@@ -10,6 +10,7 @@ const chapters = [
   { start:25.6, end:30, beat:'ending', kicker:'DESPUÉS DEL TOQUE', lines:['Que la conversación','continúe.'], detail:'NFC + Firebase + Gemini · hecho por Jeaneth' }
 ];
 const $=id=>document.getElementById(id), film=$('film'), ctx=film.getContext('2d'), stage=$('render-stage');
+const dissolve=document.createElement('canvas').getContext('2d');
 let controller, time=0, playing=false, recording=false, previous=0, raf=0;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -18,12 +19,30 @@ const smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
 function draw(){
   const ch=chapters.find(c=>time<c.end)||chapters.at(-1), age=time-ch.start;
   const w=film.width,h=film.height,portrait=h>w, square=h===w;
-  const source=controller.seek(age,ch.beat);
+  const outgoing=chapters[chapters.indexOf(ch)-1];
+  const blend=outgoing?smooth(age/.40):1;
   const grad=ctx.createRadialGradient(w*.5,h*.37,0,w*.5,h*.4,h*.8);
   grad.addColorStop(0,'#201329');grad.addColorStop(.45,'#0d0a17');grad.addColorStop(1,'#06060b');
   ctx.fillStyle=grad;ctx.fillRect(0,0,w,h);
   const artH=portrait?h*.66:square?h*.67:h*.91;
-  ctx.drawImage(source,0,0,source.width,source.height,portrait||square?0:w*.41,portrait?h*.08:0,portrait||square?w:w*.59,artH);
+  // Both poses come from the requested time, even on a backwards seek.
+  // Add premultiplied colours on a transparent layer before the backdrop.
+  const source=controller.seek(age,ch.beat);
+  let art=source;
+  if(blend<1){
+    const layer=dissolve.canvas;
+    if(layer.width!==source.width||layer.height!==source.height){
+      layer.width=source.width;layer.height=source.height;
+    }
+    dissolve.globalCompositeOperation='copy';
+    dissolve.globalAlpha=blend;
+    dissolve.drawImage(source,0,0);
+    dissolve.globalCompositeOperation='lighter';
+    dissolve.globalAlpha=1-blend;
+    dissolve.drawImage(controller.seek(time-outgoing.start,outgoing.beat),0,0);
+    art=layer;
+  }
+  ctx.drawImage(art,portrait||square?0:w*.41,portrait?h*.08:0,portrait||square?w:w*.59,artH);
   ctx.save();
   const fade=smooth(age/.6)*smooth((ch.end-time)/.35);
   ctx.globalAlpha=fade;
@@ -62,7 +81,7 @@ function resize(){
   [film.width,film.height]=f==='vertical'?[1080,1920]:f==='square'?[1080,1080]:[1920,1080];
   stage.style.width=`${f==='landscape'?1132:1080}px`;
   stage.style.height=`${f==='vertical'?1267:f==='square'?724:983}px`;
-  // ResizeObserver updates the render target before the next animation frame.
+  // The next manual seek uses the new stage dimensions.
   requestAnimationFrame(()=>requestAnimationFrame(()=>controller&&draw()));
 }
 $('format').onchange=resize;
