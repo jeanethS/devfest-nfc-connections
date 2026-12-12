@@ -1,0 +1,120 @@
+/* The portal clips the viewport, never a long, scrolling form. */
+@media screen {
+  html:has(dialog[open], body[data-editor="open"]) { overflow:hidden }
+  dialog::backdrop { background:transparent }
+  dialog, #editor {
+    position:fixed; inset:0;
+    width:100%; max-width:none; height:100%; height:100dvh; min-height:0; max-height:none;
+    margin:0; border:0; border-radius:0; box-shadow:none; color:#f9f6ff;
+    overflow:auto; overscroll-behavior:contain; scroll-padding:90px 0 32px;
+    --pad: max(5.7vw, (100vw - 1340px) / 2);
+    padding:max(20px,env(safe-area-inset-top)) var(--pad) max(48px,env(safe-area-inset-bottom));
+    background:radial-gradient(ellipse at 77% 46%,#271439 0%,#100d20 35%,transparent 67%),
+      radial-gradient(ellipse at 5% 100%,#20102d,transparent 52%),#070710;
+  }
+  .portal-wake {
+    position:fixed;inset:0;width:100%;height:100%;z-index:10;pointer-events:none;
+  }
+  .dialog-head {
+    position:sticky;top:calc(-1 * max(20px,env(safe-area-inset-top)));
+    z-index:3;min-height:74px;margin:calc(-1 * max(20px,env(safe-area-inset-top))) 0 0;
+    padding:max(20px,env(safe-area-inset-top)) 0 12px;
+    background:linear-gradient(#090911 75%,#090911ea 88%,transparent);
+    backdrop-filter:blur(10px);
+  }
+  .dialog-head button {
+    flex:none;display:grid;place-items:center;height:46px;width:46px;padding:0 0 3px;
+    border:1px solid #d3c5f064;border-radius:50%;background:#140f21b8;color:#fff;
+    font:300 27px/1 system-ui;transition:transform .4s,background .3s,border-color .3s;
+  }
+  .dialog-head button:hover { transform:rotate(90deg);background:#543170;border-color:#edcfff }
+  .dialog-head button:focus-visible { outline-offset:4px }
+  .panel-layout {
+    display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    gap:6vw;align-items:center;min-height:calc(100svh - 160px);
+  }
+  .panel-layout > * { min-width:0 }
+  .panel-layout .panel-art canvas { pointer-events:inherit }
+  dialog h2, #editor h2 {
+    font:700 clamp(3.1rem,6.35vw,6.9rem)/1.01 'Space Grotesk',sans-serif;
+    letter-spacing:-.065em;margin:24px 0;overflow-wrap:anywhere;
+  }
+  :is(dialog,#editor) h2 em {
+    font-family:Georgia,serif;font-weight:400;letter-spacing:-.048em;color:#e4baff;
+  }
+  :is(dialog,#editor) .muted {
+    max-width:46ch;font-size:clamp(1rem,1.25vw,1.21rem);color:#d1c6db;line-height:1.6;
+  }
+  .panel-art .cosmic-stage { width:100%;height:clamp(235px,37vh,480px);aspect-ratio:auto;pointer-events:auto }
+  .panel-intro { align-self:center }
+  #graph-dialog .panel-layout { gap:2vw;grid-template-columns:minmax(0, .95fr) minmax(0, 1.05fr) }
+  #graph-dialog h2 { font-size:clamp(3.3rem,7.4vw,7.4rem);margin-top:0 }
+  #graph-entry { margin:32px 0 24px }
+  #graph-entry .help { max-width:44ch;margin-top:15px }
+  .graph-howto { margin:28px 0 0;max-width:48ch;color:#d2c7e0;line-height:1.55 }
+  .graph-howto summary { color:var(--mint);cursor:pointer;padding-block:8px }
+  .graph-howto li { margin-bottom:.6em }
+  #graph-content { overflow-wrap:anywhere;min-height:0 }
+  .orbit {
+    width:100%;display:block;aspect-ratio:1;mask-image:radial-gradient(circle,black 52%,transparent 71%);
+    animation:orbit-drift 28s ease-in-out infinite alternate;
+  }
+  .orbit.empty { max-width:360px;margin:auto }
+  @keyframes orbit-drift { from { transform:rotate(-9deg) } to { transform:rotate(17deg) } }
+  #station-dialog { padding-inline:max(5vw,(100vw - 1100px)/2) }
+  #station-dialog .muted { max-width:68ch }
+  #station-dialog > .editor-field { max-width:400px }
+  #station-list { grid-template-columns:repeat(auto-fit,minmax(min(100%,405px),1fr)) }
+  .station-card { min-width:0 }
+  .editor-field select {
+    width:100%;font:inherit;background:#171222;border:1px solid #665877;
+    color:#fff;padding:14px;border-radius:12px;
+  }
+  .editor-field select:disabled { color:#c5b6d3 }
+  #editor {
+    z-index:5;display:block;isolation:isolate;
+  }
+  #editor form { position:static;width:100%;max-width:none }
+  #editor :is(.editor-page, #profile-status) { width:50%;max-width:690px }
+  #editor .editor-page { margin-top:clamp(35px,6vh,80px) }
+  #editor .cosmic-stage {
+    position:fixed;left:52%;top:13%;height:74%;width:47%;z-index:-1;pointer-events:auto;
+  }
+  #editor form { pointer-events:none }
+  #editor form > * { pointer-events:auto }
+  #editor #signin { max-width:100%;overflow-wrap:anywhere }
+  #editor .editor-actions { margin-bottom:24px }
+  #editor .editor-field { margin-block:20px }
+  #editor .editor-page h2 { font-size:clamp(3.2rem,6vw,6rem) }
+  dialog .editor-field { margin-block:20px }
+  :is(dialog,#editor) .editor-field :is(input,textarea) { background:#130f20ad }
+  :is(dialog,#editor) .editor-field :is(input,textarea):focus { background:#211530 }
+  @media(max-width:760px) {
+    dialog,#editor,#station-dialog { --pad: max(20px,5vw);padding-inline:var(--pad) }
+    .panel-layout,#graph-dialog .panel-layout { grid-template-columns:100%;gap:10px;min-height:0 }
+    .dialog-head { min-height:68px }
+    .dialog-head .eyebrow { font-size:.65rem;letter-spacing:.12em }
+    .dialog-head button { width:44px;height:44px }
+    dialog h2,#editor .editor-page h2,#graph-dialog h2 { font-size:clamp(2.65rem,11.7vw,4.8rem);margin:18px 0 }
+    #graph-dialog h2 br { display:none }
+    #graph-dialog h2 em { display:block }
+    #graph-dialog .panel-intro { grid-row:2 }
+    #graph-content:has(.constellation, .empty) { grid-row:3 }
+    .orbit { width:min(100%,37svh);margin:auto }
+    .panel-art { position:absolute;top:calc(54px + max(20px,env(safe-area-inset-top)));right:2%;width:30%;pointer-events:none;opacity:.56 }
+    .panel-art .cosmic-stage { height:94px;pointer-events:none }
+    .panel-intro:has(.panel-art) h2 { max-width:76%;min-height:86px;position:relative;z-index:1 }
+    .panel-intro:has(.panel-art) em { display:block }
+    #editor .editor-page { margin-top:14px }
+    #editor :is(.editor-page,#profile-status) { width:100%;max-width:none }
+    #editor .cosmic-stage { position:absolute;inset:64px 0 auto;width:100%;height:clamp(150px,25svh,280px) }
+    #editor .dialog-head { margin-bottom:clamp(150px,25svh,280px) }
+    #graph-entry { margin:20px 0 }
+    .graph-howto { margin:15px 0 0 }
+  }
+  @media(prefers-reduced-motion:reduce) {
+    .orbit { animation:none }
+    .dialog-head button:hover { transform:none }
+  }
+}
+@media print { .portal-wake,.panel-toast { display:none!important } }

@@ -616,6 +616,14 @@ export async function createScene(host,{manual=false}={}){
       }
       schedule();
     },
+    // One frame keeps the previous scene in place behind an expanding portal.
+    snapshot(){
+      if(lost || !ready) return null;
+      renderer.render(scene,camera);
+      const canvas=renderer.domElement.cloneNode();
+      canvas.getContext('2d')?.drawImage(renderer.domElement,0,0);
+      return canvas;
+    },
     seek(seconds,next='boot'){
       if(!manual)throw new Error('Use createScene(host,{manual:true}) for frame capture.');
       if(canvasWidth!==host.clientWidth||canvasHeight!==host.clientHeight)resize();
