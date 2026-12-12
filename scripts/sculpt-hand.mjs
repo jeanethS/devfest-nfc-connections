@@ -14,15 +14,7 @@ function ellipsoid(x, y, z, a, b, c) {
   return (length - 1) * length / Math.max(.000001, Math.hypot(u / a, v / b, w / c));
 }
 
-// Each row marks the center and width of a real phalanx or joint. The
-// fingers flex toward the viewer by different amounts and fan at their bases.
-const digits = [
-  [[-.265,.195,.022,.085],[-.315,.335,.043,.078],[-.381,.499,.095,.067],[-.407,.575,.137,.065],[-.443,.639,.191,.058],[-.457,.681,.224,.059],[-.463,.726,.268,.051]],
-  [[-.116,.268,-.018,.099],[-.146,.466,.010,.087],[-.185,.677,.053,.074],[-.199,.751,.091,.078],[-.206,.850,.150,.064],[-.213,.920,.193,.065],[-.207,.994,.258,.057]],
-  [[.047,.285,-.041,.102],[.055,.491,-.019,.091],[.068,.708,.011,.079],[.081,.795,.041,.081],[.109,.934,.092,.068],[.125,1.009,.127,.069],[.155,1.109,.179,.060]],
-  [[.209,.255,-.008,.100],[.251,.441,.011,.089],[.324,.623,.051,.075],[.351,.697,.080,.078],[.409,.808,.129,.067],[.438,.877,.158,.066],[.484,.948,.197,.058]],
-  [[.142,-.342,.051,.152],[.236,-.214,.091,.142],[.342,-.114,.100,.112],[.435,-.008,.102,.094],[.536,.057,.115,.078],[.593,.091,.138,.080],[.690,.134,.174,.064]]
-];
+import { digits, armCenter } from '../src/hand-anatomy.js';
 const bones = digits.map(joints => joints.slice(1).map(([x,y,z,r], i) => {
   const [ax,ay,az,ar] = joints[i];
   const dx=x-ax, dy=y-ay, dz=(z-az)*1.13;
@@ -38,28 +30,27 @@ function segment(x, y, z, bone) {
 function field(x,y,z) {
   // The ulna is slightly lower than the radius. The wrist narrows before
   // the heel of the palm and the forearm broadens toward the elbow.
-  const forearm = clamp((-.59-y)/.93);
-  const cx = -.037 - .17 * forearm;
-  const cz = -.037 - .080 * forearm;
-  let palm = ellipsoid(x+.012, y+.045, z+.035, .314, .474, .112);
-  const width=.158+.083*forearm, depth=.103+.068*forearm;
-  const wrist=Math.max((Math.hypot((x-cx)/width,(z-cz)/depth)-1)*depth, y+.48, -1.59-y);
-  palm=blend(palm,wrist,.135);
+  const forearm = clamp((-.53-y)/1.06);
+  const [cx,cz] = armCenter(forearm);
+  let palm = ellipsoid(x+.012, y+.045, z+.035, .316, .493, .119);
+  const width=.165+.075*forearm, depth=.119+.063*forearm;
+  const wrist=Math.max((Math.hypot((x-cx)/width,(z-cz)/depth)-1)*depth, y+.31, -1.59-y);
+  palm=blend(palm,wrist,.115);
   // Oblique thenar pad, hypothenar pad, and the arched transverse metacarpals.
   palm=blend(palm,ellipsoid(x-.108-.29*(y+.19),y+.19,z-.032,.139,.267,.092),.050);
   palm=blend(palm,ellipsoid(x+.156+.10*(y+.12),y+.12,z-.010,.124,.285,.088),.045);
   palm=blend(palm,ellipsoid(x+.004,y-.202,z+.016,.320,.176,.101),.066);
   for (let f=0;f<bones.length;f++) {
     const chain=bones[f], joints=digits[f];
-    if(y<joints[0][1]-.23 || y>joints.at(-1)[1]+.13) continue;
+    if(y<joints[0][1]-.23 || y>joints.at(-1)[1]+.14) continue;
     let digit=2;
     for(const bone of chain) digit=blend(digit,segment(x,y,z,bone),.014);
     palm=blend(palm,digit,f===4?.075:.044);
   }
   return palm;
 }
-const bounds=[[-.58,-1.63,-.34],[.80,1.23,.39]];
-const dims=[86,176,47];
+const bounds=[[-.58,-1.63,-.34],[.77,1.16,.55]];
+const dims=[88,182,58];
 const volume=new Float32Array(dims[0]*dims[1]*dims[2]);
 let offset=0;
 for(let k=0;k<dims[2];k++) for(let j=0;j<dims[1];j++) for(let i=0;i<dims[0];i++){
@@ -73,8 +64,8 @@ const positions=mesh.positions.map(p=>p.map((v,a)=>bounds[0][a]+v*(bounds[1][a]-
 // phalanges. The second stores the palmar folds and the digital flexion creases.
 const bell = x => Math.exp(-(x**4));
 function paint(x,y,z) {
-  const forearm=clamp((-.59-y)/.93);
-  let flow=(x+.17*forearm)/(.88+.34*forearm);
+  const forearm=clamp((-.53-y)/1.06);
+  let flow=(x-.23*forearm)/(.88+.34*forearm);
   flow+=.021*Math.sin(6.4*y+x*5.5)+.013*Math.sin(12*y-x*9.2);
   flow+=.056*Math.exp(-((x-.12)**2/.025+(y+.14)**2/.050));
   let crease=0;
@@ -108,6 +99,7 @@ function paint(x,y,z) {
   flow=flow*(1-digitMix)+digitMix*warped/Math.max(weightSum,1e-8);
   return [flow,crease*clamp((z+.022)/.091)];
 }
+if (positions.length > 65535) throw new Error('Hand exceeds 16-bit index range');
 const uv=new Float32Array(positions.flatMap(p=>paint(...p)));
 const vertices=new Float32Array(positions.flat());
 const indices=new Uint16Array(mesh.cells.flat());

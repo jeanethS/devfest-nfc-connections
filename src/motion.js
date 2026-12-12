@@ -22,8 +22,9 @@ function refresh() {
   const editor = document.getElementById('editor');
   const match = document.querySelector('.scene-match');
   const ending = document.querySelector('.scene-ending');
-  if (!host || !profile) return;
+  if (!host) return;
   const inBoot = boot && !boot.hidden && !boot.classList.contains('done');
+  if (!profile && !inBoot) return;
   const inTransition = transition?.classList.contains('show');
   const inEnding = ending && !ending.hidden;
   const inMatch = match && !match.hidden;

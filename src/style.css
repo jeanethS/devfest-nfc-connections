@@ -14,7 +14,7 @@ dialog{width:min(650px,calc(100% - 24px));max-height:min(90svh,850px);overflow:a
 .scene-onboarding{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.85fr);align-items:center;gap:clamp(15px,4vw,70px);min-height:calc(100svh - 155px);width:min(100%,1280px);isolation:isolate}
 .scene-onboarding[hidden]{display:none}
 .onboarding-content{grid-area:1 / 1;position:relative;z-index:1;max-width:690px;padding-block:24px}
-.scene-onboarding .cosmic-stage{grid-area:1 / 2;min-height:360px;background:none;pointer-events:none}
+.scene-onboarding .cosmic-stage{grid-area:1 / 2;min-height:360px;pointer-events:none}
 .scene-onboarding .answer-label:not(:first-child){margin-top:19px}
 .scene-onboarding .answer{font-size:1.05rem;padding:15px 18px}
 .workshop-entry{margin-top:28px;color:#b7fff0}
@@ -26,7 +26,7 @@ dialog{width:min(650px,calc(100% - 24px));max-height:min(90svh,850px);overflow:a
 .editor-screen{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,.72fr);gap:clamp(24px,4vw,75px);align-items:start;width:min(100% - 8vw,1280px);min-height:calc(100svh - 115px);margin:0 auto;padding:clamp(20px,5vh,70px) 0 90px;isolation:isolate}
 .editor-screen[hidden]{display:none}
 .editor-screen form{grid-area:1 / 1;position:relative;z-index:1;min-width:0}
-.editor-screen .cosmic-stage{grid-area:1 / 2;position:sticky;top:12vh;width:100%;height:clamp(300px,40vw,620px);aspect-ratio:auto;pointer-events:none;background:none;mask-image:radial-gradient(ellipse at center,#000 48%,transparent 77%)}
+.editor-screen .cosmic-stage{grid-area:1 / 2;position:sticky;top:12vh;width:100%;height:clamp(300px,40vw,620px);aspect-ratio:auto;pointer-events:none;mask-image:radial-gradient(ellipse at center,#000 48%,transparent 77%)}
 .editor-screen h2{font-family:'Space Grotesk',sans-serif;font-size:clamp(3rem,6vw,6rem);line-height:1.02;letter-spacing:-.06em;margin:38px 0 18px}
 .editor-screen .muted{font-size:1.1rem;max-width:620px}
 .editor-screen .editor-field{margin:23px 0}
@@ -64,7 +64,7 @@ body[data-editor="open"] .journey,body[data-editor="open"] .site-footer{display:
 }
 .cosmic-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; }
 .cosmic-stage.rendered:not(.still) { background-image: none; mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent); }
-.cosmic-stage.rendered:not(.still) canvas { opacity: 1; }
+.cosmic-stage.rendered:not(.still) canvas { opacity: 1; mask-image: linear-gradient(#000 89%, transparent); }
 .profile-content { grid-area: 1 / 1; min-width: 0; }
 .profile-title { font-size: clamp(3.35rem, 7.4vw, 7rem); overflow-wrap: anywhere; }
 .scene-counter { font-family: ui-monospace, monospace; font-size: .61rem; }
