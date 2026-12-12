@@ -174,3 +174,79 @@ body[data-editor="open"] .journey,body[data-editor="open"] .site-footer{display:
 @keyframes story-copy-in{from{opacity:0;transform:translateY(18px);filter:blur(6px)}to{opacity:1;transform:translateY(0);filter:blur(0)}}
 @media(max-width:740px){.boot>.cosmic-stage,.transition>.cosmic-stage{height:75svh}.boot .story-overlay-copy h2{font-size:clamp(2.1rem,9vw,3.2rem)}.boot .story-overlay-copy p{font-size:.88rem}}
 @media(prefers-reduced-motion:reduce){.boot .story-overlay-copy,.transition .story-overlay-copy{animation:none}.transition-track span{animation:none}}
+
+/* Choreography lives on individual words and fields, independent of the canvas. */
+.scene,.question,.editor-page,.transition .story-overlay-copy { animation:none }
+.reveal-word { display:inline-block; max-width:100%; overflow-wrap:anywhere; transform-origin:left bottom }
+.scene :is(h1,h2):focus,.editor-page h2:focus { outline:none }
+:is(.scene,.editor-screen) .cosmic-stage.rendered:not(.still) { pointer-events:auto }
+.transition { transition:opacity .28s,visibility .28s }
+.transition .story-overlay-copy h2 { font-size:clamp(2.3rem,5vw,4.7rem) }
+.transition .transition-track span {
+  width:100%;transform-origin:left;background:linear-gradient(90deg,var(--lilac),var(--mint));
+  animation:none
+}
+.transition.show .transition-track span { animation:draw-line var(--story-duration) ease-out both }
+@keyframes draw-line { from { transform:scaleX(0) } to { transform:scaleX(1) } }
+.scene-onboarding .scene-topline { flex-flow:row wrap;align-items:center;max-width:540px }
+.scene-onboarding .progress span { width:17px;height:2px }
+.scene-onboarding .progress span.active { width:34px }
+.scene-onboarding .question-title { font-size:clamp(2.75rem,5.5vw,5.25rem);line-height:1.06 }
+.question-title em,.message-title em {
+  font-family:Georgia,'Times New Roman',serif;font-style:italic;font-weight:400;
+  font-size:1.07em;letter-spacing:-.04em;color:#e5bcff
+}
+.story-step .question-description { max-width:470px;text-wrap:pretty }
+.story-step .answer-label,.question .answer-label { font-size:.94rem;margin-bottom:0 }
+.story-step .answer,.question input.answer {
+  background:linear-gradient(90deg,#dfabff,var(--mint)) left bottom / 0% 2px no-repeat;
+  border:0;border-bottom:1px solid #796e8b;border-radius:0;
+  padding:12px 2px 15px;font-size:clamp(1.22rem,2.2vw,1.9rem);letter-spacing:-.025em;
+  transition:background-size .45s cubic-bezier(.2,.8,.2,1),border-color .3s;
+}
+.story-step .answer { max-width:540px }
+.story-step .answer:focus,.question input.answer:focus {
+  box-shadow:none;background-size:100% 2px;border-color:transparent;
+}
+.answer,.editor-field :is(input,textarea) { caret-color:var(--mint) }
+.answer::placeholder,.editor-field :is(input,textarea)::placeholder { color:#aa9dbb }
+.answer::selection,.editor-field ::selection { color:#160e20;background:var(--mint) }
+.editor-field:focus-within span,.answer-label:has(+ .answer:focus) { color:var(--mint) }
+.editor-field span,.answer-label { transition:color .25s }
+:is(.story-step,.question,.editor-field) :is(input,textarea)[aria-invalid="true"] {
+  background-size:0 2px;border-color:#ffafd5;box-shadow:0 3px 0 -1px #ffafd5
+}
+.field-error { display:block;margin-top:10px;color:#ffb8db;font-size:.92rem }
+.topics { display:flex;flex-wrap:wrap;gap:8px;margin-top:20px;max-width:540px }
+.topics button {
+  min-height:42px;padding:8px 15px;border-radius:32px;border:1px solid #655470;
+  background:#21182c80;color:#eee2f9;transition:color .22s,background .25s,border-color .25s,box-shadow .3s;
+}
+.topics button::before { display:inline-block;content:'+';margin-right:7px;line-height:1;transition:transform .3s }
+.topics button[aria-pressed="true"] {
+  background:#8bf6e423;border-color:var(--mint);color:var(--mint);box-shadow:0 0 22px #8bf6e422
+}
+.topics button[aria-pressed="true"]::before { transform:rotate(45deg) }
+.topics button[aria-disabled="true"] { cursor:default;color:#aaa0b9;border-color:#473c52 }
+@media(hover:hover){
+  .topics button[aria-disabled="false"]:hover { border-color:var(--mint);color:var(--mint) }
+}
+#story-back { min-height:44px }
+.onboarding-content>.help { max-width:440px;font-size:.82rem;line-height:1.5 }
+.onboarding-content .workshop-entry { font-size:.88rem;margin-top:20px }
+.scene-onboarding .scene-actions { margin-top:26px }
+@media(max-width:740px) {
+  .scene-onboarding .question-title { font-size:clamp(2.1rem,10.7vw,4.3rem) }
+  .scene-onboarding .question-description { margin-bottom:18px;line-height:1.45 }
+  .scene-onboarding .cosmic-stage { height:clamp(155px,24svh,245px) }
+  .story-step .answer { padding:10px 0 12px }
+  .scene-onboarding .scene-actions { margin-top:20px;gap:10px }
+  .scene-onboarding .primary { padding:12px 16px;font-size:.94rem }
+  .topics button { font-size:.92rem;padding:7px 12px }
+  .scene-onboarding .scene-topline { gap:8px }
+  .scene-onboarding .progress span.active { width:23px }
+}
+@media(prefers-reduced-motion:reduce) {
+  .transition.show .transition-track span { animation:none }
+  .primary:hover,.secondary:hover,.channel-link:hover,.upload:hover,.primary:active,.secondary:active,.channel-link:active { transform:none }
+}

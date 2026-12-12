@@ -8,6 +8,7 @@ import { startMotion, setStoryBeat, syncMotion, burst } from './motion.js';
 import { publicGithub, commonGround, conversationIdeas } from './connection-agent.js';
 import { prepareTag, issuedTags, tagRecord, claimTag, tagURL, activationURL, activationQR } from './tag-flow.js';
 import { editorIdentity } from './editor-identity.js';
+import { onboarding, bindStory, feedback, fieldError, reveal } from './journey.js';
 import './style.css';
 
 const env = import.meta.env;
@@ -22,7 +23,6 @@ const example = {
 const $ = selector => document.querySelector(selector);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const input = (id, label, value = '', hint = '') => `<label class="editor-field"><span>${label}</span><input id="${id}" value="${esc(value)}" ${hint ? `placeholder="${esc(hint)}"` : ''}></label>`;
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 function localPreview() {
   try { return JSON.parse(localStorage.getItem('devfest-nfc-preview')) || example; }
@@ -45,10 +45,23 @@ let profileLoaded = (!slug && !tagId) || !configured;
 const appEl = document.getElementById('app');
 const transition = document.getElementById('transition');
 const boot = document.getElementById('boot');
-startMotion(document.getElementById('field'));
+feedback(appEl);
+appEl.inert = true;
+startMotion();
 setStoryBeat('boot', 0);
 
-function endBoot() { if (boot.classList.contains('done')) return; clearTimeout(bootTimer); boot.classList.add('done'); boot.setAttribute('aria-hidden', 'true'); setStoryBeat(scene === 'onboarding' ? 'questionnaire' : 'profile', .3); setTimeout(() => { boot.hidden = true; syncMotion(); }, 620); }
+function endBoot() {
+  if (boot.classList.contains('done')) return;
+  clearTimeout(bootTimer);
+  boot.classList.add('done');
+  boot.inert = true;
+  boot.setAttribute('aria-hidden', 'true');
+  appEl.inert = false;
+  setStoryBeat(currentBeat(), .3);
+  reveal(activePage());
+  setTimeout(() => { boot.hidden = true; syncMotion(); }, 620);
+}
+reducedMotion.addEventListener('change', () => { if (reducedMotion.matches) endBoot(); });
 document.getElementById('skip-boot').onclick = endBoot;
 let bootTimer;
 window.addEventListener('cosmic:ready', () => {
@@ -166,18 +179,16 @@ function render() {
   const editorSlug = identity.slug;
   const ownerLabel = identity.existing ? 'Editar mi perfil' : 'Crear mi perfil';
   const claiming = Boolean(claimId);
+  // An authentication refresh can arrive partway through a question. Keep
+  // the actual fields, their caret positions and the current step in memory.
+  const storyForm = scene === 'onboarding' && $('#onboarding-form');
+  const resumeFocus = storyForm && storyForm.contains(document.activeElement) && document.activeElement;
   appEl.innerHTML = `
     <header class="site-header"><a class="brand" href="#" id="home"><span class="brand-mark" aria-hidden="true">✳</span> DEVFEST / NFC CONNECTION</a>
       <div class="header-right"><span class="header-index">UNA CONEXIÓN QUE CONTINÚA / 001</span>${stationEmails.includes(user?.email) ? '<button id="open-station" class="header-button" type="button">Preparar NFC</button>' : ''}<button id="open-graph" class="header-button" type="button">Mi constelación</button><button id="edit" class="header-button" type="button">${ownerLabel}</button></div></header>
     <main class="journey">
       <section id="onboarding-scene" class="scene scene-onboarding" aria-labelledby="onboarding-title" hidden>
-        <div class="onboarding-content"><span class="eyebrow">TU HISTORIA / 01</span><h1 id="onboarding-title" class="question-title" tabindex="-1">Antes del toque,<br><em>¿quién eres tú?</em></h1>
-          <p class="question-description">Cuéntanos lo necesario para que la siguiente conversación tenga un punto de partida. Podrás editar todo antes de publicar.</p>
-          <form id="onboarding-form"><label class="answer-label" for="onboard-name">¿Cómo te llamas?</label><input id="onboard-name" class="answer" required maxlength="80" autocomplete="name" placeholder="Tu nombre">
-            <label class="answer-label" for="onboard-role">¿A qué te dedicas o qué estás construyendo?</label><input id="onboard-role" class="answer" maxlength="100" placeholder="Un proyecto, una comunidad, una idea…">
-            <label class="answer-label" for="onboard-interests">¿De qué dos temas te gustaría conversar?</label><input id="onboard-interests" class="answer" maxlength="240" placeholder="IA, música">
-            <div class="scene-actions"><button class="primary" type="submit">Crear mi identidad digital ✳</button></div></form>
-          <p class="help">Tus respuestas permanecen en este navegador hasta que decidas publicar tu perfil.</p><details class="workshop-entry"><summary>Mostrar QR para entrar al taller</summary><div class="qr-sharing"><img id="workshop-qr" alt="QR para abrir el taller sin NFC"><p>Proyecta este QR para que todas las personas puedan crear su perfil, tengan NFC o no.</p></div></details></div>
+        ${onboarding}
       </section>
       <section id="profile-scene" class="scene scene-profile" aria-labelledby="profile-title">
         <div class="profile-content">
@@ -242,11 +253,13 @@ function render() {
     <dialog id="graph-dialog" aria-label="Mi constelación"><div class="dialog-head"><span class="eyebrow">MIS CONEXIONES CONFIRMADAS</span><button id="graph-close" type="button" aria-label="Cerrar">×</button></div><h2>Mi constelación.</h2><p class="muted">Cada línea representa un encuentro que las dos personas confirmaron. Las solicitudes pendientes solo las ven sus participantes.</p><p class="graph-howto">Para confirmar: ambas personas publican su perfil con Google. Una abre el enlace NFC de la otra, entra en «¿Qué tenemos en común?» y pulsa «Proponer encuentro». La persona que recibió la propuesta abre «Mi constelación» y pulsa «Confirmar encuentro». La señal rápida sin cuenta solo sirve para conversar.</p><div id="graph-content" role="status"></div></dialog>
     <dialog id="claim-dialog" aria-label="Activar etiqueta NFC"><div class="dialog-head"><span class="eyebrow">ESTA SEÑAL TE ESPERA</span><button id="claim-close" type="button" aria-label="Cerrar">×</button></div><h2>Activa tu NFC.</h2><p class="muted">El código viene en la tarjeta entregada junto a esta etiqueta. La URL grabada en el chip no lo contiene.</p><label class="editor-field"><span>Código de activación</span><input id="claim-code" value="${esc(claimCode)}" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" placeholder="12 caracteres de la tarjeta"></label><label class="editor-field"><span>Perfil al que quieres vincularla</span><select id="claim-profile" disabled><option>Entra con Google para ver tus perfiles</option></select></label><p id="claim-status" role="status">${user ? 'Comprobando tu perfil…' : 'Entra con Google y publica tu perfil para vincular la etiqueta.'}</p><div class="editor-actions"><button id="claim-signin" class="secondary" type="button" ${user ? 'hidden' : ''}>Entrar con Google</button><button id="claim-create-profile" class="secondary" type="button">Crear mi perfil</button><button id="claim-activate" class="primary" type="button" disabled>Vincular a mi perfil</button></div></dialog>
     <dialog id="station-dialog" aria-label="Preparar señales NFC o QR"><div class="dialog-head"><span class="eyebrow">ESTACIÓN NFC / DEVFEST</span><button id="station-close" type="button" aria-label="Cerrar">×</button></div><h2>Prepara las señales.</h2><p class="muted">Cada señal tiene una URL pública que puedes grabar en NFC o compartir como QR. La tarjeta de activación lleva un código privado: entrégala solo a la persona que recibirá esa señal. Imprime ambos tipos por separado.</p><label class="editor-field"><span>Señales nuevas por preparar (1–100)</span><input id="station-count" type="number" min="1" max="100" value="100"></label><div class="editor-actions"><button id="station-prepare" class="primary" type="button">Crear señales</button><button id="station-print-public" class="secondary" type="button">Imprimir QR públicos</button><button id="station-print" class="secondary" type="button">Imprimir tarjetas privadas</button></div><p id="station-status" role="status"></p><div id="station-list" class="station-list"></div></dialog>`;
+  if (storyForm) $('#onboarding-form').replaceWith(storyForm);
   bind();
   refreshSharingCodes();
   if (claimId) { $('#claim-dialog').showModal(); refreshClaimStatus(); }
   showScene(scene, false);
   setQuestion(question, false);
+  if (resumeFocus) resumeFocus.focus({ preventScroll: true });
   if (message) refreshChannels();
 }
 
@@ -274,7 +287,22 @@ function showScene(next, focus = true) {
     section.hidden = name !== next;
   }
   burst(next === 'message' ? 1.6 : 1);
-  if (focus) $('#' + (next === 'onboarding' ? 'onboarding-title' : next === 'profile' ? 'profile-title' : next === 'match' ? 'match-title' : next === 'message' ? 'message-title' : next === 'ending' ? 'ending-title' : question === 0 ? 'visitor' : question === 1 ? 'where' : 'detail'))?.focus({ preventScroll: true });
+  if (focus && !switching) enterPage();
+}
+function activePage() {
+  if (!$('#editor')?.hidden) return $('.editor-page:not([hidden])');
+  if (scene === 'onboarding') return $('.story-step:not([hidden])');
+  if (scene === 'encounter') return $('.question:not([hidden])');
+  return $('#' + scene + '-scene');
+}
+function enterPage() {
+  const page = activePage();
+  const target = scene === 'encounter' && $('#editor').hidden
+    ? page.querySelector('.answer') : page.querySelector('h1,h2');
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  if (target?.matches('h1,h2')) target.tabIndex = -1;
+  target?.focus({ preventScroll: true });
+  reveal(page);
 }
 function setQuestion(index, focus = true) {
   question = index;
@@ -283,7 +311,7 @@ function setQuestion(index, focus = true) {
   $('#step-count').textContent = String(index + 1).padStart(2, '0');
   $('#next').innerHTML = index === 2 ? '✳ Crear mensaje con Gemini' : 'Continuar <span aria-hidden="true">✳</span>';
   $('#simple').hidden = index !== 2;
-  if (focus) $('#' + ['visitor','where','detail'][index]).focus({ preventScroll: true });
+  if (focus && !switching) enterPage();
 }
 const beatDescription = {
   identity: 'Una mano te acompaña mientras tu señal toma forma.',
@@ -297,25 +325,53 @@ const beatDescription = {
 async function withTransition(label, action, beat = 'hop') {
   if (switching) return;
   switching = true;
-  document.body.classList.add('connecting');
-  $('#transition-label').textContent = label;
+  appEl.inert = true;
+  const duration = transitionMs(beat);
+  const title = $('#transition-label');
+  title.removeAttribute('aria-label');
+  title.textContent = label.toLocaleLowerCase('es').replace(/[a-záéíóúñ]/, initial => initial.toLocaleUpperCase('es'));
   $('#transition-description').textContent = beatDescription[beat] || beatDescription.hop;
   transition.dataset.beat = beat;
-  transition.style.setProperty('--story-duration', `${transitionMs(beat)}ms`);
-  transition.classList.add('show'); transition.setAttribute('aria-hidden','false');
-  setStoryBeat(beat, 1.4); syncMotion();
-  try { await sleep(reducedMotion.matches ? 20 : transitionMs(beat)); await action(); await sleep(reducedMotion.matches ? 0 : 260); }
-  finally { transition.classList.remove('show'); transition.setAttribute('aria-hidden','true'); document.body.classList.remove('connecting'); switching = false; setStoryBeat(currentBeat(), .3); syncMotion(); }
+  transition.style.setProperty('--story-duration', `${duration}ms`);
+  transition.classList.add('show');
+  transition.setAttribute('aria-hidden', 'false');
+  setStoryBeat(beat, 1.4);
+  reveal(transition);
+  try {
+    if (!reducedMotion.matches) {
+      await new Promise(resolve => {
+        function finish() {
+          clearTimeout(timer);
+          reducedMotion.removeEventListener('change', finish);
+          resolve();
+        }
+        const timer = setTimeout(finish, duration);
+        reducedMotion.addEventListener('change', finish);
+      });
+    }
+    await action();
+  } finally {
+    transition.classList.remove('show');
+    transition.setAttribute('aria-hidden', 'true');
+    switching = false;
+    appEl.inert = false;
+    setStoryBeat(currentBeat(), .3);
+    enterPage();
+  }
 }
 function currentBeat() {
   if ($('#editor') && !$('#editor').hidden) return document.querySelector('[data-editor-page="1"]')?.hidden ? 'identity' : 'channels';
-  return scene === 'onboarding' ? 'questionnaire' : scene === 'ending' ? 'ending' : 'profile';
+  if (scene === 'onboarding') return activePage()?.dataset.beat || 'questionnaire';
+  return scene === 'ending' ? 'ending' : 'profile';
 }
 function setEditorVisible(visible) {
   $('#editor').hidden = !visible;
   document.body.dataset.editor = visible ? 'open' : 'closed';
   if (visible) window.scrollTo(0, 0);
   syncMotion();
+}
+function showEditorPage(index) {
+  document.querySelectorAll('.editor-page').forEach((page, i) => { page.hidden = i !== index; });
 }
 function fillEditorIdentity(data, ownSlug = '', existing = false) {
   for (const key of ['name','role','intro','interests','offer','seek','whatsapp','whatsappGreeting','email','instagram','linkedin','x','github']) {
@@ -333,21 +389,16 @@ function bind() {
         fillEditorIdentity(myProfile || example, mySlug, Boolean(myProfile));
       } catch { return toast('No pude cargar tu perfil. Revisa la conexión y vuelve a intentarlo.'); }
     }
-    document.querySelector('[data-editor-page="0"]').hidden = false;
-    document.querySelector('[data-editor-page="1"]').hidden = true;
-    setEditorVisible(true); setStoryBeat('identity');
+    showEditorPage(0);
+    setEditorVisible(true);
+    if (!switching) { setStoryBeat('identity'); enterPage(); }
   };
-  $('#onboarding-form').onsubmit = e => {
-    e.preventDefault();
-    const name = $('#onboard-name').value.trim();
-    if (!name) return $('#onboard-name').focus();
-    withTransition('TU IDENTIDAD TOMA FORMA', () => {
-      $('#name').value = name;
-      $('#role').value = $('#onboard-role').value.trim();
-      $('#interests').value = $('#onboard-interests').value.trim();
-      openEditor();
-    }, 'identity');
-  };
+  bindStory($('#onboarding-form'), () => withTransition('TU IDENTIDAD TOMA FORMA', () => {
+    $('#name').value = $('#onboard-name').value.trim();
+    $('#role').value = $('#onboard-role').value.trim();
+    $('#interests').value = $('#onboard-interests').value.trim();
+    return openEditor();
+  }, 'identity'));
   $('#home').onclick = e => { e.preventDefault(); if (!$('#editor').hidden) setEditorVisible(false); withTransition('VOLVIENDO AL INICIO', () => showScene(startsAtQuestionnaire && !slug ? 'onboarding' : 'profile'), 'return'); };
   $('#discover').onclick = discover;
   $('#match-back').onclick = () => withTransition('VOLVIENDO AL PERFIL', () => showScene('profile'), 'return');
@@ -410,23 +461,9 @@ function bind() {
       help.textContent = error.name === 'NotAllowedError' ? 'El navegador no obtuvo permiso o la etiqueta ya no permite escritura. Revisa ambos y vuelve a intentar.' : error.name === 'NotSupportedError' ? 'Este teléfono o etiqueta no admite la escritura NDEF desde la web.' : error.name === 'NetworkError' ? 'Se perdió el contacto con la etiqueta. Acércala de nuevo y reintenta.' : `No se pudo grabar la etiqueta (${error.name || 'error'}). Puedes copiar la URL y pedir ayuda en el taller.`;
     } finally { button.disabled = false; }
   });
-  $('#close').onclick = () => { setEditorVisible(false); setStoryBeat(currentBeat()); };
-  $('#editor-next').onclick = () => {
-    setEditorVisible(false);
-    withTransition('¿CÓMO TE ENCUENTRAN?', () => {
-      document.querySelector('[data-editor-page="0"]').hidden = true;
-      document.querySelector('[data-editor-page="1"]').hidden = false;
-      setEditorVisible(true); $('#whatsapp').focus();
-    }, 'channels');
-  };
-  $('#editor-back').onclick = () => {
-    setEditorVisible(false);
-    withTransition('VOLVIENDO A TU IDENTIDAD', () => {
-      document.querySelector('[data-editor-page="1"]').hidden = true;
-      document.querySelector('[data-editor-page="0"]').hidden = false;
-      setEditorVisible(true); $('#name').focus();
-    }, 'identity');
-  };
+  $('#close').onclick = () => { setEditorVisible(false); setStoryBeat(currentBeat()); enterPage(); };
+  $('#editor-next').onclick = () => withTransition('¿CÓMO TE ENCUENTRAN?', () => showEditorPage(1), 'channels');
+  $('#editor-back').onclick = () => withTransition('VOLVIENDO A TU IDENTIDAD', () => showEditorPage(0), 'identity');
   if (configured) $('#signin').onclick = async () => {
     if (user) return;
     try { await signInWithPopup(auth, new GoogleAuthProvider()); }
@@ -439,7 +476,7 @@ function bind() {
     ? withTransition('VOLVIENDO AL PERFIL', () => showScene('profile'), 'return')
     : withTransition('REGRESANDO AL MOMENTO', () => setQuestion(question - 1), 'return');
   $('#next').onclick = () => {
-    if (question === 0 && !$('#visitor').value.trim()) { toast('Escribe tu nombre para continuar.'); $('#visitor').focus(); return; }
+    if (question === 0 && !$('#visitor').value.trim()) return fieldError($('#visitor'), 'Escribe tu nombre para continuar.');
     if (question < 2) withTransition(['¿DÓNDE FUE?', '¿QUÉ RECUERDAS?'][question], () => setQuestion(question + 1));
     else generate();
   };
@@ -490,14 +527,29 @@ async function loadProfile() {
 async function saveProfile(e) {
   e.preventDefault();
   const status = $('#profile-status');
-  if (configured && !user) return status.textContent = 'Inicia sesión con Google para publicar.';
+  function invalid(id, text) {
+    const field = $('#' + id);
+    if (field.closest('.editor-page').hidden) {
+      showEditorPage(0);
+      setStoryBeat('identity', .2);
+      reveal(activePage());
+    }
+    status.textContent = '';
+    fieldError(field, text);
+  }
+  if (configured && !user) {
+    showEditorPage(0);
+    setStoryBeat('identity', .2);
+    $('#signin').focus();
+    return toast('Inicia sesión con Google para publicar.');
+  }
   const nextSlug = configured ? $('#slug').value.trim().toLowerCase() : '';
-  if (configured && !/^[a-z0-9-]{3,32}$/.test(nextSlug)) return status.textContent = 'Usa 3–32 letras minúsculas, números o guiones.';
+  if (configured && !/^[a-z0-9-]{3,32}$/.test(nextSlug)) return invalid('slug', 'Usa 3–32 letras minúsculas, números o guiones.');
   const data = Object.fromEntries(['name','role','intro','interests','offer','seek','whatsapp','whatsappGreeting','email','instagram','linkedin','x','github'].map(key => [key, $('#' + key).value.trim()]));
-  if (!data.name || data.name.length > 80) return status.textContent = 'Escribe un nombre de hasta 80 caracteres.';
-  if (data.whatsapp && !/^\d{8,20}$/.test(data.whatsapp)) return status.textContent = 'WhatsApp debe tener de 8 a 20 dígitos, incluido el código de país.';
-  if (data.linkedin && !safeLinkedIn(data.linkedin)) return status.textContent = 'Usa una URL https://linkedin.com/…';
-  if (data.github && !/^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i.test(cleanHandle(data.github))) return status.textContent = 'Escribe un usuario público de GitHub válido.';
+  if (!data.name || data.name.length > 80) return invalid('name', 'Escribe un nombre de hasta 80 caracteres.');
+  if (data.whatsapp && !/^\d{8,20}$/.test(data.whatsapp)) return invalid('whatsapp', 'WhatsApp debe tener de 8 a 20 dígitos, incluido el código de país.');
+  if (data.linkedin && !safeLinkedIn(data.linkedin)) return invalid('linkedin', 'Usa una URL https://linkedin.com/…');
+  if (data.github && !/^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i.test(cleanHandle(data.github))) return invalid('github', 'Escribe un usuario público de GitHub válido.');
   if (!configured) {
     try { localStorage.setItem('devfest-nfc-preview', JSON.stringify(data)); }
     catch { return status.textContent = 'Este navegador no permite guardar la vista previa.'; }

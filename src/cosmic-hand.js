@@ -98,7 +98,7 @@ function skinMaterial(time) {
   });
 }
 
-function particles(surface,time,pixelRatio,detail) {
+function particles(surface,time,pixelRatio,detail,wave) {
   const positions=[], seeds=[];
   const vertices=surface.getAttribute('position'), normals=surface.getAttribute('normal');
   for(let i=0;i<10600;i++) {
@@ -112,14 +112,19 @@ function particles(surface,time,pixelRatio,detail) {
   geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   geometry.setAttribute('phase',new T.Float32BufferAttribute(seeds,2));
   return new T.Points(geometry,new T.ShaderMaterial({
-    ...luminous,uniforms:{time,pixelRatio,detail},
+    ...luminous,uniforms:{time,pixelRatio,detail,wave},
     vertexShader:`
-      uniform float time,pixelRatio,detail; attribute vec2 phase; varying vec4 ink;
+      uniform vec4 wave; uniform float time,pixelRatio,detail; attribute vec2 phase; varying vec4 ink;
       void main(){
         float s=phase.x, mist=phase.y;
         float light=.52+.48*sin(time*1.17+s*58.+position.y*2.);
         float fade=smoothstep(-1.44,-.76,position.y);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        vec2 delta=gl_Position.xy/gl_Position.w-wave.xy;
+        float r=length(delta*vec2(wave.w,1.));
+        float pulse=wave.z*(1.-smoothstep(0.,.13,abs(r-.58*(.92-.85*wave.z))));
+        gl_Position.xy+=delta*pulse*.22*gl_Position.w;
+        light+=pulse*1.4;
         gl_PointSize=pixelRatio*mix(.7+.8*s+2.3*pow(s,18.)*light,(34.+44.*s)*detail,mist);
         vec3 tint=mix(vec3(.98,.42,.83),vec3(.40,.76,1.),s);
         ink=vec4(tint,fade*detail*mix(.10+.69*light,.012+.025*light,mist));
@@ -133,12 +138,12 @@ function particles(surface,time,pixelRatio,detail) {
   }));
 }
 
-export async function createHands(time, energy, pixelRatio, detail) {
+export async function createHands(time, energy, pixelRatio, detail, wave) {
   const gltf=await new GLTFLoader().loadAsync(handUrl);
   const surface=gltf.scene.children[0].geometry;
   surface.computeVertexNormals();
   const model=new T.Group();
-  const skinDust=particles(surface,time,pixelRatio,detail);
+  const skinDust=particles(surface,time,pixelRatio,detail,wave);
   model.add(new T.Mesh(surface,skinMaterial(time)),skinDust,lightPaths(time,energy,detail));
   const left=new T.Group(), right=new T.Group();
   left.add(model);

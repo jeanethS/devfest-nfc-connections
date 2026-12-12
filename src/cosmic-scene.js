@@ -202,7 +202,39 @@ function blackHole(clock,energy){
   return group;
 }
 
-function dustField(clock,energy){
+// Small additive patch. All three shaders use units of canvas height.
+function lightWave(time, wave) {
+  const material = new T.ShaderMaterial({
+    uniforms: { time, wave }, transparent: true, depthTest: false, depthWrite: false,
+    blending: T.AdditiveBlending,
+    vertexShader: `
+      uniform vec4 wave;
+      varying vec2 p;
+      void main(){
+        p=position.xy;
+        gl_Position=vec4(wave.xy+.58*p/vec2(wave.w,1.),0.,1.);
+      }`,
+    fragmentShader: `
+      uniform vec4 wave;
+      uniform float time;
+      varying vec2 p;
+      void main(){
+        float radius=length(p);
+        float a=atan(p.y,p.x)+time*.9;
+        float silk=.032*sin(3.*a+radius*11.)+.016*cos(7.*a-radius*9.);
+        float d=radius*(1.+silk)-(1.-wave.z)*.85-.07;
+        float crest=exp(-abs(d)*72.)+.38*exp(-abs(d+.075)*48.);
+        float halo=.22*exp(-radius*radius*9.)+.21*exp(-abs(d)*12.);
+        vec3 ink=mix(vec3(.47,.96,1.),vec3(1.,.44,.88),.5+.5*sin(a*2.+radius*6.));
+        gl_FragColor=vec4(ink,(.56*crest+halo)*wave.z*(1.-smoothstep(.80,1.,radius)));
+      }`
+  });
+  const plane = new T.Mesh(new T.PlaneGeometry(2,2), material);
+  plane.frustumCulled = false;
+  return plane;
+}
+
+function dustField(clock,energy,wave){
   const vertices=[],props=[];
   for(let i=0;i<440;i++){
     const a=seed(i*8)*tau, r=.65+seed(i*5+1)*2.35;
@@ -214,12 +246,16 @@ function dustField(clock,energy){
   geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
   geo.setAttribute('aSeed',new T.Float32BufferAttribute(props,2));
   const mat=new T.ShaderMaterial({
-    uniforms:{time:clock,energy},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    vertexShader:`attribute vec2 aSeed;uniform float time,energy;varying vec2 s;void main(){s=aSeed;
+    uniforms:{time:clock,energy,wave},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`uniform vec4 wave;attribute vec2 aSeed;uniform float time,energy;varying vec2 s;void main(){s=aSeed;
       vec3 p=position;float spin=time*(.018+.03*s.x)+energy*.09;
       p.xz=mat2(cos(spin),-sin(spin),sin(spin),cos(spin))*p.xz;
       p.y+=.035*sin(time*.48+12.*s.y);p.xy*=1.+energy*.045;
-      gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);gl_PointSize=(1.3+3.6*pow(s.x,4.))*(1.+energy*.5);}`,
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      vec2 delta=gl_Position.xy/gl_Position.w-wave.xy;
+      float light=wave.z*(1.-smoothstep(0.,.62,length(delta*vec2(wave.w,1.))));
+      gl_Position.xy+=vec2(delta.y/wave.w,-delta.x*wave.w)*light*gl_Position.w;
+      gl_PointSize=(1.3+3.6*pow(s.x,4.))*(1.+energy*.5+light*3.);}`,
     fragmentShader:`varying vec2 s;uniform float time;void main(){float d=length(gl_PointCoord-.5)*2.;
       float alpha=(1.-smoothstep(.1,1.,d))*(.22+.49*s.x)*(.8+.2*sin(time+s.y*55.));
       gl_FragColor=vec4(mix(vec3(.63,.52,1.),vec3(1.,.54,.82),s.y),alpha);}`
@@ -362,8 +398,11 @@ export async function createScene(host,{manual=false}={}){
   const pixelRatio={value:1}, detail={value:1};
   const insect=butterfly(time,pixelRatio,detail), portal=blackHole(time,energy);
   const handDetail={value:1};
-  const {hands,skinDust}=await createHands(time,energy,pixelRatio,handDetail);
-  const dust=dustField(time,energy), trail=flightTrail(pixelRatio);
+  const wave={value:new T.Vector4(0,0,0,1)};
+  const ripple=manual ? null : lightWave(time,wave);
+  if(ripple)scene.add(ripple);
+  const {hands,skinDust}=await createHands(time,energy,pixelRatio,handDetail,wave);
+  const dust=dustField(time,energy,wave), trail=flightTrail(pixelRatio);
   scene.add(insect.group,portal,...hands,dust,trail.cloud,new T.HemisphereLight(0xffddff,0x5c3467,1.55));
   const key=new T.DirectionalLight(0xffdcff,3);key.position.set(-2,4,5);scene.add(key);
   host.append(renderer.domElement);
@@ -383,12 +422,13 @@ export async function createScene(host,{manual=false}={}){
     renderer.setSize(w,h,false);
     skinDust.geometry.setDrawRange(0,compact ? 5900 : Infinity);
     detail.value=T.MathUtils.clamp(Math.min(w,h)/580,.50,1.24);
-    camera.aspect=w/h;camera.updateProjectionMatrix();
+    camera.aspect=w/h;wave.value.w=camera.aspect;camera.updateProjectionMatrix();
     schedule();
   }
 
   function pose(t,age){
-    const boot=beat==='boot', solo=beat==='questionnaire'||beat==='identity';
+    const boot=beat==='boot', project=beat==='project', topics=beat==='topics';
+    const solo=beat==='questionnaire'||beat==='identity'||project||topics;
     const flight=beat==='channels', letter=beat==='compose';
     const bonded=beat==='union'||beat==='ending';
     const passage=ramp(age,0,transitionMs(beat)*.001);
@@ -439,7 +479,7 @@ export async function createScene(host,{manual=false}={}){
       }
     }
     if(solo){
-      const focus=beat==='identity'?passage:0;
+      const focus=beat==='identity'?passage:project?.7:topics?1.35:0;
       hands[0].position.set(-.25+.04*Math.sin(t*.68),.06+.025*Math.sin(t*.81),.68);
       hands[0].rotation.set(-.16+.04*Math.sin(t*.49),.74+.07*Math.sin(t*.53)-focus*.39+aim.x*.09,
         -.27-.045*Math.sin(t*.65)-.13*focus,'ZYX');
@@ -470,7 +510,11 @@ export async function createScene(host,{manual=false}={}){
       y+=.54*joined;scale-=.28*joined;
     }
     const flyer=insect.group;
-    flyer.scale.setScalar(solo?0:scale);
+    if(topics){
+      x=.66+.13*Math.sin(t*.72); y=.71+.17*Math.cos(t*1.31); z=1.12;
+      scale=.32;bank=-.32+.13*Math.sin(t);
+    }
+    flyer.scale.setScalar(solo&&!topics?0:scale);
     flyer.rotation.set(pitch,yaw,bank+.041*Math.sin(t*.70));
     flyer.position.set(x,y,z);
     if(boot||letter){
@@ -527,6 +571,8 @@ export async function createScene(host,{manual=false}={}){
     const dt=last?(now-last)/1000:0;last=now;
     energy.value*=Math.exp(-dt*2.8);
     aim.lerp(target,1-Math.exp(-dt*4));
+    wave.value.z=Math.max(0,wave.value.z-dt*1.18);
+    ripple.visible=wave.value.z>0;
     time.value+=dt;
     pose(time.value,time.value-beatAt);
     schedule();
@@ -546,7 +592,19 @@ export async function createScene(host,{manual=false}={}){
   });
   resize();
   return {
-    aim(x,y){target.set(x,y);},
+    aim(x,y,pressed){
+      if(manual||!active)return;
+      target.set(x,y);
+      const w=wave.value;
+      if(pressed||w.z<.78){
+        w.x=x; w.y=y; w.z=pressed?1:.76;
+      }
+      if(pressed)energy.value=Math.min(2,energy.value+.5);
+    },
+    center(reset=false){
+      target.set(0,0);
+      if(reset)wave.value.z=0;
+    },
     pulse(amount){energy.value=Math.min(2,energy.value+amount);},
     setBeat(next){
       if(beat!==next){
